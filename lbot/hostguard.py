@@ -48,6 +48,13 @@ def set_below_normal() -> bool:
 
 def avail_mb() -> float | None:
     if sys.platform != "win32":
+        try:                                       # Linux: MemAvailable; other POSIX: unknown
+            with open("/proc/meminfo", encoding="ascii") as f:
+                for line in f:
+                    if line.startswith("MemAvailable:"):
+                        return int(line.split()[1]) / 1024
+        except (OSError, ValueError, IndexError):
+            pass
         return None
     try:
         import ctypes

@@ -5,7 +5,7 @@
     pythonw.exe run_dn.py --mode live        (passes --live; the bot STILL refuses without `live: true` and
                                               TxFlow's written bot permission in the config)
 
-Same rules as run_bot.py, whose watchdog it reuses (restart 30 s after a crash, stop on a STOP file, on a clean
+Same rules as run_bot.py, whose loop it reuses (absolute --hours deadline, FLATTEN/STOP, alerts, POSIX) (restart 30 s after a crash, stop on a STOP file, on a clean
 exit 0, or on a config/key problem exit 2), with one change: a pair bot whose log has been quiet 2 minutes
 (it logs every 30 s) is killed and restarted after 5 s, because TxFlow orders have no expiry and a hung bot
 cannot hedge their fills. Every start cancels orphan orders on both venues before trading. Start it
@@ -15,13 +15,11 @@ processes its sessions started when it restarts. Notes go to logs/supervisor-<ch
 from __future__ import annotations
 
 import argparse
-import subprocess
 import sys
-import time
 
 import run_bot
-from lbot import singleton
-from run_bot import CREATE_NO_WINDOW, PY, RESTART_S, ROOT
+from lbot import alerts, singleton
+from run_bot import PY, ROOT
 
 
 def main() -> int:
@@ -44,33 +42,19 @@ def main() -> int:
         run_bot.note(channel, "another supervisor is running; this one exits")
         return 0
     run_bot.note(channel, f"supervisor up (python {sys.executable})")
-    cmd = [str(PY), "-m", "lbot.dn"] + (["--config", a.config] if a.config else []) + ["run", "--mode", mode]
-    if mode == "live":
-        cmd.append("--live")
-    if a.hours:
-        cmd += ["--hours", str(a.hours)]
-    while True:
-        if (ROOT / "STOP").exists():
-            run_bot.note(channel, "STOP file present; not starting the bot")
-            return 0
-        if mode != "paper" and singleton.held_elsewhere(DN_BOT[mode]):
-            run_bot.note(channel, f"a {mode} pair bot is already running outside this supervisor; waiting")
-            time.sleep(RESTART_S)
-            continue
-        with open(ROOT / "logs" / f"console-{channel}-out.txt", "ab") as out, \
-                open(ROOT / "logs" / f"console-{channel}-err.txt", "ab") as err:
-            p = subprocess.Popen(cmd, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=out, stderr=err,
-                                 creationflags=CREATE_NO_WINDOW)
-            run_bot.note(channel, f"bot started, pid {p.pid}: {' '.join(cmd[1:])}")
-            code = run_bot.watch(channel, p)
-        run_bot.note(channel, f"bot exited ({code})")
-        if code == 0:
-            run_bot.note(channel, "clean exit (requested stop or --hours reached); supervisor exits")
-            return 0
-        if code == 2:
-            run_bot.note(channel, "bot reports a config/key problem (exit 2); supervisor exits")
-            return 0
-        time.sleep(5 if code == "killed (quiet log)" else RESTART_S)   # a hung bot left orders unwatched
+
+    def build(remaining: float | None) -> list[str]:
+        cmd = [str(PY), "-m", "lbot.dn"] + (["--config", a.config] if a.config else []) + ["run", "--mode", mode]
+        if mode == "live":
+            cmd.append("--live")
+        if remaining is not None:                         # the REMAINING hours: a restart never moves the end
+            cmd += ["--hours", f"{remaining:.4f}"]
+        return cmd
+
+    # a hung pair bot left TxFlow orders (no expiry) unwatched: restart it after 5 s, not 30
+    return run_bot.run_loop(label=channel, mode=mode, channel=channel, build_cmd=build, hours=a.hours,
+                            bot_mutex=DN_BOT[mode] if mode != "paper" else None, quiet_restart_s=5,
+                            bot_kind="pair bot")
 
 
 if __name__ == "__main__":
@@ -79,4 +63,6 @@ if __name__ == "__main__":
     except Exception:                         # pythonw has no console: leave the reason behind
         import traceback
         run_bot.note("dn-crash", "supervisor crashed:\n" + traceback.format_exc())
+        alerts.alert("crit", "sup-crashed", "run_dn supervisor crashed (see logs/supervisor-dn-crash.log)")
+        alerts.flush(3.0)
         raise
