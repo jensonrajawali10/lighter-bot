@@ -1,0 +1,1036 @@
+[
+ {
+  "engine": "w2_all_g1",
+  "files": 1,
+  "markets": [
+   "BTC",
+   "ETH",
+   "SOL"
+  ],
+  "since": null,
+  "until": null,
+  "active_h": 3.0012288888957763,
+  "wall_h": 3.0012288888957763,
+  "gaps_over_10min_h": [],
+  "n_gaps": 0,
+  "fills": 364,
+  "maker_fills": 363,
+  "taker_fills": 1,
+  "volume_usd": 31534.3218,
+  "maker_volume_usd": 31453.7397,
+  "taker_volume_usd": 80.5821,
+  "fees_usd": 0.0,
+  "fees_maker_usd": 0.0,
+  "fees_taker_usd": 0.0,
+  "fee_bps_realised_all": 0.0,
+  "fee_bps_maker_realised": 0.0,
+  "fee_bps_taker_realised": 0.0,
+  "fee_bps_maker_schedule": null,
+  "fee_bps_taker_schedule": null,
+  "markout": {
+   "1": {
+    "mean_bps": -0.3739936305732484,
+    "n": 157,
+    "coverage": 0.43131868131868134,
+    "usd_weighted_bps": -0.3955628251878354,
+    "maker_mean_bps": -0.3739936305732484,
+    "taker_mean_bps": null
+   },
+   "5": {
+    "mean_bps": -0.625406779661017,
+    "n": 177,
+    "coverage": 0.48626373626373626,
+    "usd_weighted_bps": -0.6572431603336909,
+    "maker_mean_bps": -0.625406779661017,
+    "taker_mean_bps": null
+   },
+   "30": {
+    "mean_bps": -0.5527861111111111,
+    "n": 360,
+    "coverage": 0.989010989010989,
+    "usd_weighted_bps": -0.5586754608066875,
+    "maker_mean_bps": -0.5638607242339833,
+    "taker_mean_bps": 3.423
+   }
+  },
+  "pnl_usd": -2.1179,
+  "pnl_active_h": 3.0008850000301996,
+  "net_usd_per_fill": -0.005818406593406594,
+  "net_bps_of_volume": -0.6716174247958616,
+  "pnl_per_day": -16.938203229876677,
+  "ci": {
+   "n_blocks": 8,
+   "mean": -14.595841783797779,
+   "L_hours": 0.6666666666666666,
+   "shrunk": true,
+   "headline": {
+    "lo": -22.810762562319617,
+    "hi": -8.479495654631608,
+    "seed": 1,
+    "nres": 10000
+   },
+   "lo_min": -22.92600501740185,
+   "lo_max": -22.810762562319617,
+   "hi_min": -8.966024311543524,
+   "hi_max": -8.479495654631608,
+   "iid_20min": [
+    -22.602359137980372,
+    -6.589324429615186
+   ],
+   "n_ci": 16
+  },
+  "max_inventory_gross_usd": 400.21,
+  "max_inventory_single_usd": 159.33,
+  "worst_day": {
+   "day_sgt": "2026-10-25",
+   "pnl_usd": -2.1179,
+   "active_h": 3.0008850000301996
+  },
+  "days_sgt": {
+   "2026-10-25": {
+    "pnl_usd": -2.1179,
+    "active_h": 3.0008850000301996
+   }
+  }
+ },
+ {
+  "engine": "w3",
+  "files": 1,
+  "markets": [
+   "BTC",
+   "ETH",
+   "SOL"
+  ],
+  "since": null,
+  "until": null,
+  "active_h": 3.0005872222450045,
+  "wall_h": 3.0005872222450045,
+  "gaps_over_10min_h": [],
+  "n_gaps": 0,
+  "fills": 188,
+  "maker_fills": 187,
+  "taker_fills": 1,
+  "volume_usd": 16202.5927,
+  "maker_volume_usd": 16122.3616,
+  "taker_volume_usd": 80.2311,
+  "fees_usd": 0.0,
+  "fees_maker_usd": 0.0,
+  "fees_taker_usd": 0.0,
+  "fee_bps_realised_all": 0.0,
+  "fee_bps_maker_realised": 0.0,
+  "fee_bps_taker_realised": 0.0,
+  "fee_bps_maker_schedule": null,
+  "fee_bps_taker_schedule": null,
+  "markout": {
+   "1": {
+    "mean_bps": -0.23050617283950617,
+    "n": 81,
+    "coverage": 0.4308510638297872,
+    "usd_weighted_bps": -0.2626327227231772,
+    "maker_mean_bps": -0.23050617283950617,
+    "taker_mean_bps": null
+   },
+   "5": {
+    "mean_bps": -0.19754022988505748,
+    "n": 87,
+    "coverage": 0.4627659574468085,
+    "usd_weighted_bps": -0.22500155128473887,
+    "maker_mean_bps": -0.19754022988505748,
+    "taker_mean_bps": null
+   },
+   "30": {
+    "mean_bps": -0.19104787234042553,
+    "n": 188,
+    "coverage": 1.0,
+    "usd_weighted_bps": -0.1448609993477694,
+    "maker_mean_bps": -0.13817741935483874,
+    "taker_mean_bps": -13.077
+   }
+  },
+  "pnl_usd": -2.0293,
+  "pnl_active_h": 3.0002447222338784,
+  "net_usd_per_fill": -0.010794148936170212,
+  "net_bps_of_volume": -1.2524538742493971,
+  "pnl_per_day": -16.233075801809022,
+  "ci": {
+   "n_blocks": 8,
+   "mean": -10.758994405490807,
+   "L_hours": 0.6666666666666666,
+   "shrunk": true,
+   "headline": {
+    "lo": -17.56761172865514,
+    "hi": -2.561457788105904,
+    "seed": 1,
+    "nres": 10000
+   },
+   "lo_min": -17.68942949013134,
+   "lo_max": -17.567611728655137,
+   "hi_min": -3.511416835233401,
+   "hi_max": -2.561457788105904,
+   "iid_20min": [
+    -19.102459873411085,
+    -2.4155289375705262
+   ],
+   "n_ci": 16
+  },
+  "max_inventory_gross_usd": 400.29,
+  "max_inventory_single_usd": 162.67,
+  "worst_day": {
+   "day_sgt": "2026-10-25",
+   "pnl_usd": -2.0293,
+   "active_h": 3.0002447222338784
+  },
+  "days_sgt": {
+   "2026-10-25": {
+    "pnl_usd": -2.0293,
+    "active_h": 3.0002447222338784
+   }
+  }
+ },
+ {
+  "engine": "w3_all",
+  "files": 1,
+  "markets": [
+   "BTC",
+   "ETH",
+   "SOL"
+  ],
+  "since": null,
+  "until": null,
+  "active_h": 3.000913611120648,
+  "wall_h": 3.000913611120648,
+  "gaps_over_10min_h": [],
+  "n_gaps": 0,
+  "fills": 151,
+  "maker_fills": 151,
+  "taker_fills": 0,
+  "volume_usd": 13427.7708,
+  "maker_volume_usd": 13427.7708,
+  "taker_volume_usd": 0,
+  "fees_usd": 0.0,
+  "fees_maker_usd": 0.0,
+  "fees_taker_usd": 0,
+  "fee_bps_realised_all": 0.0,
+  "fee_bps_maker_realised": 0.0,
+  "fee_bps_taker_realised": null,
+  "fee_bps_maker_schedule": null,
+  "fee_bps_taker_schedule": null,
+  "markout": {
+   "1": {
+    "mean_bps": -0.3553411764705882,
+    "n": 85,
+    "coverage": 0.5629139072847682,
+    "usd_weighted_bps": -0.3564981015908041,
+    "maker_mean_bps": -0.3553411764705882,
+    "taker_mean_bps": null
+   },
+   "5": {
+    "mean_bps": -0.6027045454545455,
+    "n": 88,
+    "coverage": 0.5827814569536424,
+    "usd_weighted_bps": -0.5952142003389377,
+    "maker_mean_bps": -0.6027045454545455,
+    "taker_mean_bps": null
+   },
+   "30": {
+    "mean_bps": -0.39261589403973507,
+    "n": 151,
+    "coverage": 1.0,
+    "usd_weighted_bps": -0.4127207611556789,
+    "maker_mean_bps": -0.39261589403973507,
+    "taker_mean_bps": null
+   }
+  },
+  "pnl_usd": -1.7979,
+  "pnl_active_h": 3.000570000012716,
+  "net_usd_per_fill": -0.011906622516556291,
+  "net_bps_of_volume": -1.3389415315310567,
+  "pnl_per_day": -14.380467711073944,
+  "ci": {
+   "n_blocks": 8,
+   "mean": -10.842719457029734,
+   "L_hours": 0.6666666666666666,
+   "shrunk": true,
+   "headline": {
+    "lo": -31.39696113250612,
+    "hi": 3.132300347669127,
+    "seed": 1,
+    "nres": 10000
+   },
+   "lo_min": -31.39696113250612,
+   "lo_max": -29.40906806879308,
+   "hi_min": 2.9193897676551153,
+   "hi_max": 3.132300347669127,
+   "iid_20min": [
+    -29.55993718747972,
+    7.874498273420251
+   ],
+   "n_ci": 16
+  },
+  "max_inventory_gross_usd": 371.64,
+  "max_inventory_single_usd": 160.49,
+  "worst_day": {
+   "day_sgt": "2026-10-25",
+   "pnl_usd": -1.7979,
+   "active_h": 3.000570000012716
+  },
+  "days_sgt": {
+   "2026-10-25": {
+    "pnl_usd": -1.7979,
+    "active_h": 3.000570000012716
+   }
+  }
+ },
+ {
+  "engine": "w3_all_g1",
+  "files": 1,
+  "markets": [
+   "BTC",
+   "ETH",
+   "SOL"
+  ],
+  "since": null,
+  "until": null,
+  "active_h": 3.0010719444354375,
+  "wall_h": 3.0010719444354375,
+  "gaps_over_10min_h": [],
+  "n_gaps": 0,
+  "fills": 140,
+  "maker_fills": 140,
+  "taker_fills": 0,
+  "volume_usd": 12039.7063,
+  "maker_volume_usd": 12039.7063,
+  "taker_volume_usd": 0,
+  "fees_usd": 0.0,
+  "fees_maker_usd": 0.0,
+  "fees_taker_usd": 0,
+  "fee_bps_realised_all": 0.0,
+  "fee_bps_maker_realised": 0.0,
+  "fee_bps_taker_realised": null,
+  "fee_bps_maker_schedule": null,
+  "fee_bps_taker_schedule": null,
+  "markout": {
+   "1": {
+    "mean_bps": -0.21397647058823527,
+    "n": 85,
+    "coverage": 0.6071428571428571,
+    "usd_weighted_bps": -0.2304111547010654,
+    "maker_mean_bps": -0.21397647058823527,
+    "taker_mean_bps": null
+   },
+   "5": {
+    "mean_bps": -0.592906976744186,
+    "n": 86,
+    "coverage": 0.6142857142857143,
+    "usd_weighted_bps": -0.6124398782671135,
+    "maker_mean_bps": -0.592906976744186,
+    "taker_mean_bps": null
+   },
+   "30": {
+    "mean_bps": -0.3374571428571428,
+    "n": 140,
+    "coverage": 1.0,
+    "usd_weighted_bps": -0.4327670011987233,
+    "maker_mean_bps": -0.3352230215827338,
+    "taker_mean_bps": null
+   }
+  },
+  "pnl_usd": -1.1211,
+  "pnl_active_h": 3.000728333327505,
+  "net_usd_per_fill": -0.008007857142857143,
+  "net_bps_of_volume": -0.9311688940451978,
+  "pnl_per_day": -8.966623103186256,
+  "ci": {
+   "n_blocks": 8,
+   "mean": -6.012351817515178,
+   "L_hours": 0.6666666666666666,
+   "shrunk": true,
+   "headline": {
+    "lo": -12.626570769670586,
+    "hi": 0.11128594231304723,
+    "seed": 1,
+    "nres": 10000
+   },
+   "lo_min": -12.705692384404733,
+   "lo_max": -12.59603687657276,
+   "hi_min": 0.04195322368221821,
+   "hi_max": 0.2435837660637401,
+   "iid_20min": [
+    -12.988982896205407,
+    0.9642792611750508
+   ],
+   "n_ci": 16
+  },
+  "max_inventory_gross_usd": 371.52,
+  "max_inventory_single_usd": 175.89,
+  "worst_day": {
+   "day_sgt": "2026-10-25",
+   "pnl_usd": -1.1211,
+   "active_h": 3.000728333327505
+  },
+  "days_sgt": {
+   "2026-10-25": {
+    "pnl_usd": -1.1211,
+    "active_h": 3.000728333327505
+   }
+  }
+ },
+ {
+  "engine": "w3_fast_g1",
+  "files": 1,
+  "markets": [
+   "BTC",
+   "ETH",
+   "SOL"
+  ],
+  "since": null,
+  "until": null,
+  "active_h": 3.0017025000519224,
+  "wall_h": 3.0017025000519224,
+  "gaps_over_10min_h": [],
+  "n_gaps": 0,
+  "fills": 154,
+  "maker_fills": 153,
+  "taker_fills": 1,
+  "volume_usd": 13290.6328,
+  "maker_volume_usd": 13197.7655,
+  "taker_volume_usd": 92.8673,
+  "fees_usd": 0.0,
+  "fees_maker_usd": 0.0,
+  "fees_taker_usd": 0.0,
+  "fee_bps_realised_all": 0.0,
+  "fee_bps_maker_realised": 0.0,
+  "fee_bps_taker_realised": 0.0,
+  "fee_bps_maker_schedule": null,
+  "fee_bps_taker_schedule": null,
+  "markout": {
+   "1": {
+    "mean_bps": -0.1692823529411765,
+    "n": 85,
+    "coverage": 0.551948051948052,
+    "usd_weighted_bps": -0.1619049086057925,
+    "maker_mean_bps": -0.1692823529411765,
+    "taker_mean_bps": null
+   },
+   "5": {
+    "mean_bps": -0.24018390804597703,
+    "n": 87,
+    "coverage": 0.564935064935065,
+    "usd_weighted_bps": -0.23122372125094434,
+    "maker_mean_bps": -0.24018390804597703,
+    "taker_mean_bps": null
+   },
+   "30": {
+    "mean_bps": -0.5819935064935065,
+    "n": 154,
+    "coverage": 1.0,
+    "usd_weighted_bps": -0.6101622929045184,
+    "maker_mean_bps": -0.5180261437908497,
+    "taker_mean_bps": -10.369
+   }
+  },
+  "pnl_usd": -1.6933,
+  "pnl_active_h": 3.0013577777809566,
+  "net_usd_per_fill": -0.010995454545454546,
+  "net_bps_of_volume": -1.2740552127811402,
+  "pnl_per_day": -13.540271773279377,
+  "ci": {
+   "n_blocks": 8,
+   "mean": -11.340762367989088,
+   "L_hours": 0.6666666666666666,
+   "shrunk": true,
+   "headline": {
+    "lo": -18.98219668053882,
+    "hi": -3.0011310877109203,
+    "seed": 1,
+    "nres": 10000
+   },
+   "lo_min": -18.9934784629119,
+   "lo_max": -18.613113254706153,
+   "hi_min": -3.459665991484762,
+   "hi_max": -2.7727508061294053,
+   "iid_20min": [
+    -19.091478389562393,
+    -3.5900463464157832
+   ],
+   "n_ci": 16
+  },
+  "max_inventory_gross_usd": 386.43,
+  "max_inventory_single_usd": 160.67,
+  "worst_day": {
+   "day_sgt": "2026-10-25",
+   "pnl_usd": -1.6933,
+   "active_h": 3.0013577777809566
+  },
+  "days_sgt": {
+   "2026-10-25": {
+    "pnl_usd": -1.6933,
+    "active_h": 3.0013577777809566
+   }
+  }
+ },
+ {
+  "engine": "w3_flow_g1",
+  "files": 1,
+  "markets": [
+   "BTC",
+   "ETH",
+   "SOL"
+  ],
+  "since": null,
+  "until": null,
+  "active_h": 3.0018633333179685,
+  "wall_h": 3.0018633333179685,
+  "gaps_over_10min_h": [],
+  "n_gaps": 0,
+  "fills": 183,
+  "maker_fills": 182,
+  "taker_fills": 1,
+  "volume_usd": 15969.4266,
+  "maker_volume_usd": 15882.838,
+  "taker_volume_usd": 86.5886,
+  "fees_usd": 0.0,
+  "fees_maker_usd": 0.0,
+  "fees_taker_usd": 0.0,
+  "fee_bps_realised_all": 0.0,
+  "fee_bps_maker_realised": 0.0,
+  "fee_bps_taker_realised": 0.0,
+  "fee_bps_maker_schedule": null,
+  "fee_bps_taker_schedule": null,
+  "markout": {
+   "1": {
+    "mean_bps": -0.1294516129032258,
+    "n": 93,
+    "coverage": 0.5081967213114754,
+    "usd_weighted_bps": -0.13096281388407752,
+    "maker_mean_bps": -0.1294516129032258,
+    "taker_mean_bps": null
+   },
+   "5": {
+    "mean_bps": -0.2671919191919192,
+    "n": 99,
+    "coverage": 0.5409836065573771,
+    "usd_weighted_bps": -0.26077067407150634,
+    "maker_mean_bps": -0.2671919191919192,
+    "taker_mean_bps": null
+   },
+   "30": {
+    "mean_bps": -0.441828729281768,
+    "n": 181,
+    "coverage": 0.9890710382513661,
+    "usd_weighted_bps": -0.4948634836159242,
+    "maker_mean_bps": -0.4136888888888889,
+    "taker_mean_bps": -5.507
+   }
+  },
+  "pnl_usd": -1.1784,
+  "pnl_active_h": 3.001518888870875,
+  "net_usd_per_fill": -0.006439344262295081,
+  "net_bps_of_volume": -0.7379100261495924,
+  "pnl_per_day": -9.422429458919414,
+  "ci": {
+   "n_blocks": 8,
+   "mean": -9.501724025530153,
+   "L_hours": 0.6666666666666666,
+   "shrunk": true,
+   "headline": {
+    "lo": -24.07367996019475,
+    "hi": 3.5527072549761236,
+    "seed": 1,
+    "nres": 10000
+   },
+   "lo_min": -24.47214336570794,
+   "lo_max": -23.558723469815455,
+   "hi_min": 3.1413488044993616,
+   "hi_max": 3.8706446047421994,
+   "iid_20min": [
+    -24.71106615124856,
+    5.707618100188252
+   ],
+   "n_ci": 16
+  },
+  "max_inventory_gross_usd": 398.97,
+  "max_inventory_single_usd": 163.91,
+  "worst_day": {
+   "day_sgt": "2026-10-25",
+   "pnl_usd": -1.1784,
+   "active_h": 3.001518888870875
+  },
+  "days_sgt": {
+   "2026-10-25": {
+    "pnl_usd": -1.1784,
+    "active_h": 3.001518888870875
+   }
+  }
+ },
+ {
+  "engine": "w3_pf_g1",
+  "files": 1,
+  "markets": [
+   "BTC",
+   "ETH",
+   "SOL"
+  ],
+  "since": null,
+  "until": null,
+  "active_h": 3.002016944421662,
+  "wall_h": 3.002016944421662,
+  "gaps_over_10min_h": [],
+  "n_gaps": 0,
+  "fills": 192,
+  "maker_fills": 191,
+  "taker_fills": 1,
+  "volume_usd": 16492.4672,
+  "maker_volume_usd": 16412.1832,
+  "taker_volume_usd": 80.284,
+  "fees_usd": 0.0,
+  "fees_maker_usd": 0.0,
+  "fees_taker_usd": 0.0,
+  "fee_bps_realised_all": 0.0,
+  "fee_bps_maker_realised": 0.0,
+  "fee_bps_taker_realised": 0.0,
+  "fee_bps_maker_schedule": null,
+  "fee_bps_taker_schedule": null,
+  "markout": {
+   "1": {
+    "mean_bps": -0.1033263157894737,
+    "n": 95,
+    "coverage": 0.4947916666666667,
+    "usd_weighted_bps": -0.13382145338326745,
+    "maker_mean_bps": -0.1033263157894737,
+    "taker_mean_bps": null
+   },
+   "5": {
+    "mean_bps": -0.047220000000000005,
+    "n": 100,
+    "coverage": 0.5208333333333334,
+    "usd_weighted_bps": -0.08366369323164992,
+    "maker_mean_bps": -0.047220000000000005,
+    "taker_mean_bps": null
+   },
+   "30": {
+    "mean_bps": -0.294109947643979,
+    "n": 191,
+    "coverage": 0.9947916666666666,
+    "usd_weighted_bps": -0.3326453945020882,
+    "maker_mean_bps": -0.2632052631578947,
+    "taker_mean_bps": -6.166
+   }
+  },
+  "pnl_usd": -1.464,
+  "pnl_active_h": 3.001672222216924,
+  "net_usd_per_fill": -0.007625,
+  "net_bps_of_volume": -0.8876779818607128,
+  "pnl_per_day": -11.705475281391601,
+  "ci": {
+   "n_blocks": 8,
+   "mean": -7.835372592766039,
+   "L_hours": 0.6666666666666666,
+   "shrunk": true,
+   "headline": {
+    "lo": -21.26924276766804,
+    "hi": 4.309743451566384,
+    "seed": 1,
+    "nres": 10000
+   },
+   "lo_min": -21.833891019000745,
+   "lo_max": -21.03746311514811,
+   "hi_min": 1.466500023933838,
+   "hi_max": 4.309743451566384,
+   "iid_20min": [
+    -18.516153017531728,
+    2.8454078319996485
+   ],
+   "n_ci": 16
+  },
+  "max_inventory_gross_usd": 400.21000000000004,
+  "max_inventory_single_usd": 172.14,
+  "worst_day": {
+   "day_sgt": "2026-10-25",
+   "pnl_usd": -1.464,
+   "active_h": 3.001672222216924
+  },
+  "days_sgt": {
+   "2026-10-25": {
+    "pnl_usd": -1.464,
+    "active_h": 3.001672222216924
+   }
+  }
+ },
+ {
+  "engine": "w3_req",
+  "files": 1,
+  "markets": [
+   "BTC",
+   "ETH",
+   "SOL"
+  ],
+  "since": null,
+  "until": null,
+  "active_h": 3.002219722204738,
+  "wall_h": 3.002219722204738,
+  "gaps_over_10min_h": [],
+  "n_gaps": 0,
+  "fills": 152,
+  "maker_fills": 152,
+  "taker_fills": 0,
+  "volume_usd": 13203.9894,
+  "maker_volume_usd": 13203.9894,
+  "taker_volume_usd": 0,
+  "fees_usd": 0.0,
+  "fees_maker_usd": 0.0,
+  "fees_taker_usd": 0,
+  "fee_bps_realised_all": 0.0,
+  "fee_bps_maker_realised": 0.0,
+  "fee_bps_taker_realised": null,
+  "fee_bps_maker_schedule": null,
+  "fee_bps_taker_schedule": null,
+  "markout": {
+   "1": {
+    "mean_bps": -0.10030864197530864,
+    "n": 81,
+    "coverage": 0.5328947368421053,
+    "usd_weighted_bps": -0.1308816727307562,
+    "maker_mean_bps": -0.10030864197530864,
+    "taker_mean_bps": null
+   },
+   "5": {
+    "mean_bps": -0.13827058823529412,
+    "n": 85,
+    "coverage": 0.5592105263157895,
+    "usd_weighted_bps": -0.1264861638786011,
+    "maker_mean_bps": -0.13827058823529412,
+    "taker_mean_bps": null
+   },
+   "30": {
+    "mean_bps": -0.37257615894039736,
+    "n": 151,
+    "coverage": 0.993421052631579,
+    "usd_weighted_bps": -0.22790692282339797,
+    "maker_mean_bps": -0.23650675675675675,
+    "taker_mean_bps": null
+   }
+  },
+  "pnl_usd": -1.3274,
+  "pnl_active_h": 3.001875,
+  "net_usd_per_fill": -0.008732894736842104,
+  "net_bps_of_volume": -1.0053022308545627,
+  "pnl_per_day": -10.612567145534042,
+  "ci": {
+   "n_blocks": 8,
+   "mean": -9.642175967380615,
+   "L_hours": 0.6666666666666666,
+   "shrunk": true,
+   "headline": {
+    "lo": -15.788989772144856,
+    "hi": -0.6061063951183758,
+    "seed": 1,
+    "nres": 10000
+   },
+   "lo_min": -16.688107254971925,
+   "lo_max": -15.726132113574074,
+   "hi_min": -1.124917154556055,
+   "hi_max": -0.6061063951183758,
+   "iid_20min": [
+    -20.34275501209374,
+    1.0584030773325104
+   ],
+   "n_ci": 16
+  },
+  "max_inventory_gross_usd": 320.57,
+  "max_inventory_single_usd": 174.33,
+  "worst_day": {
+   "day_sgt": "2026-10-25",
+   "pnl_usd": -1.3274,
+   "active_h": 3.001875
+  },
+  "days_sgt": {
+   "2026-10-25": {
+    "pnl_usd": -1.3274,
+    "active_h": 3.001875
+   }
+  }
+ },
+ {
+  "engine": "w5",
+  "files": 1,
+  "markets": [
+   "BTC",
+   "ETH",
+   "SOL"
+  ],
+  "since": null,
+  "until": null,
+  "active_h": 3.000746944414245,
+  "wall_h": 3.000746944414245,
+  "gaps_over_10min_h": [],
+  "n_gaps": 0,
+  "fills": 44,
+  "maker_fills": 42,
+  "taker_fills": 2,
+  "volume_usd": 3704.8535,
+  "maker_volume_usd": 3532.126,
+  "taker_volume_usd": 172.7275,
+  "fees_usd": 0.0,
+  "fees_maker_usd": 0.0,
+  "fees_taker_usd": 0.0,
+  "fee_bps_realised_all": 0.0,
+  "fee_bps_maker_realised": 0.0,
+  "fee_bps_taker_realised": 0.0,
+  "fee_bps_maker_schedule": null,
+  "fee_bps_taker_schedule": null,
+  "markout": {
+   "1": {
+    "mean_bps": -0.07959090909090907,
+    "n": 22,
+    "coverage": 0.5,
+    "usd_weighted_bps": -0.06951603451816024,
+    "maker_mean_bps": -0.07959090909090907,
+    "taker_mean_bps": null
+   },
+   "5": {
+    "mean_bps": -0.081125,
+    "n": 24,
+    "coverage": 0.5454545454545454,
+    "usd_weighted_bps": -0.06603162393055959,
+    "maker_mean_bps": -0.081125,
+    "taker_mean_bps": null
+   },
+   "30": {
+    "mean_bps": -0.4459318181818182,
+    "n": 44,
+    "coverage": 1.0,
+    "usd_weighted_bps": -0.5109426377858125,
+    "maker_mean_bps": -0.5676428571428571,
+    "taker_mean_bps": 2.11
+   }
+  },
+  "pnl_usd": -0.4559,
+  "pnl_active_h": 3.000403888887829,
+  "net_usd_per_fill": -0.010361363636363637,
+  "net_bps_of_volume": -1.230547982531563,
+  "pnl_per_day": -3.6467090449132047,
+  "ci": {
+   "n_blocks": 8,
+   "mean": -2.83304597970014,
+   "L_hours": 0.6666666666666666,
+   "shrunk": true,
+   "headline": {
+    "lo": -13.23694702354414,
+    "hi": 5.025403097999227,
+    "seed": 1,
+    "nres": 10000
+   },
+   "lo_min": -13.476236051253835,
+   "lo_max": -13.23694702354414,
+   "hi_min": 4.5667864268874,
+   "hi_max": 5.2646921257089225,
+   "iid_20min": [
+    -12.457837151074884,
+    6.791745191674604
+   ],
+   "n_ci": 16
+  },
+  "max_inventory_gross_usd": 302.66,
+  "max_inventory_single_usd": 158.8,
+  "worst_day": {
+   "day_sgt": "2026-10-25",
+   "pnl_usd": -0.4559,
+   "active_h": 3.000403888887829
+  },
+  "days_sgt": {
+   "2026-10-25": {
+    "pnl_usd": -0.4559,
+    "active_h": 3.000403888887829
+   }
+  }
+ },
+ {
+  "engine": "w5_all_g1",
+  "files": 1,
+  "markets": [
+   "BTC",
+   "ETH",
+   "SOL"
+  ],
+  "since": null,
+  "until": null,
+  "active_h": 3.001388888888889,
+  "wall_h": 3.001388888888889,
+  "gaps_over_10min_h": [],
+  "n_gaps": 0,
+  "fills": 29,
+  "maker_fills": 29,
+  "taker_fills": 0,
+  "volume_usd": 2513.3033,
+  "maker_volume_usd": 2513.3033,
+  "taker_volume_usd": 0,
+  "fees_usd": 0.0,
+  "fees_maker_usd": 0.0,
+  "fees_taker_usd": 0,
+  "fee_bps_realised_all": 0.0,
+  "fee_bps_maker_realised": 0.0,
+  "fee_bps_taker_realised": null,
+  "fee_bps_maker_schedule": null,
+  "fee_bps_taker_schedule": null,
+  "markout": {
+   "1": {
+    "mean_bps": 0.5502222222222222,
+    "n": 18,
+    "coverage": 0.6206896551724138,
+    "usd_weighted_bps": 0.4992964165414884,
+    "maker_mean_bps": 0.5502222222222222,
+    "taker_mean_bps": null
+   },
+   "5": {
+    "mean_bps": 0.4980526315789473,
+    "n": 19,
+    "coverage": 0.6551724137931034,
+    "usd_weighted_bps": 0.45696363226076603,
+    "maker_mean_bps": 0.4980526315789473,
+    "taker_mean_bps": null
+   },
+   "30": {
+    "mean_bps": 0.49427586206896557,
+    "n": 29,
+    "coverage": 1.0,
+    "usd_weighted_bps": 0.3997779050781497,
+    "maker_mean_bps": 0.49427586206896557,
+    "taker_mean_bps": null
+   }
+  },
+  "pnl_usd": -0.3679,
+  "pnl_active_h": 3.001044444441795,
+  "net_usd_per_fill": -0.012686206896551724,
+  "net_bps_of_volume": -1.4638105954024727,
+  "pnl_per_day": -2.9421756869856477,
+  "ci": {
+   "n_blocks": 8,
+   "mean": -6.749843914839688,
+   "L_hours": 0.6666666666666666,
+   "shrunk": true,
+   "headline": {
+    "lo": -13.831686947440161,
+    "hi": -0.14016434982382542,
+    "seed": 1,
+    "nres": 10000
+   },
+   "lo_min": -13.857066479324132,
+   "lo_max": -13.831686947440161,
+   "hi_min": -0.5777044521667509,
+   "hi_max": -0.14016434982382542,
+   "iid_20min": [
+    -13.22181570430872,
+    -0.2778721253706564
+   ],
+   "n_ci": 16
+  },
+  "max_inventory_gross_usd": 399.67,
+  "max_inventory_single_usd": 174.05,
+  "worst_day": {
+   "day_sgt": "2026-10-25",
+   "pnl_usd": -0.3679,
+   "active_h": 3.001044444441795
+  },
+  "days_sgt": {
+   "2026-10-25": {
+    "pnl_usd": -0.3679,
+    "active_h": 3.001044444441795
+   }
+  }
+ },
+ {
+  "engine": "w8_all_g1",
+  "files": 1,
+  "markets": [
+   "BTC",
+   "ETH",
+   "SOL"
+  ],
+  "since": null,
+  "until": null,
+  "active_h": 3.0015413888957765,
+  "wall_h": 3.0015413888957765,
+  "gaps_over_10min_h": [],
+  "n_gaps": 0,
+  "fills": 3,
+  "maker_fills": 3,
+  "taker_fills": 0,
+  "volume_usd": 255.5611,
+  "maker_volume_usd": 255.5611,
+  "taker_volume_usd": 0,
+  "fees_usd": 0.0,
+  "fees_maker_usd": 0.0,
+  "fees_taker_usd": 0,
+  "fee_bps_realised_all": 0.0,
+  "fee_bps_maker_realised": 0.0,
+  "fee_bps_taker_realised": null,
+  "fee_bps_maker_schedule": null,
+  "fee_bps_taker_schedule": null,
+  "markout": {
+   "1": {
+    "mean_bps": -2.4883333333333333,
+    "n": 3,
+    "coverage": 1.0,
+    "usd_weighted_bps": -2.6800272471045083,
+    "maker_mean_bps": -2.4883333333333333,
+    "taker_mean_bps": null
+   },
+   "5": {
+    "mean_bps": 0.026000000000000096,
+    "n": 3,
+    "coverage": 1.0,
+    "usd_weighted_bps": -0.19714197505019349,
+    "maker_mean_bps": 0.026000000000000096,
+    "taker_mean_bps": null
+   },
+   "30": {
+    "mean_bps": -0.8013333333333339,
+    "n": 3,
+    "coverage": 1.0,
+    "usd_weighted_bps": -1.4013266440002026,
+    "maker_mean_bps": -0.8013333333333339,
+    "taker_mean_bps": null
+   }
+  },
+  "pnl_usd": 0.5012,
+  "pnl_active_h": 3.001196666691038,
+  "net_usd_per_fill": 0.16706666666666667,
+  "net_bps_of_volume": 19.611748423371164,
+  "pnl_per_day": 4.008001252801044,
+  "ci": {
+   "n_blocks": 8,
+   "mean": 3.014514275262294,
+   "L_hours": 0.6666666666666666,
+   "shrunk": true,
+   "headline": {
+    "lo": -0.3720910876976755,
+    "hi": 10.288364989672985,
+    "seed": 1,
+    "nres": 10000
+   },
+   "lo_min": -0.3908244369034295,
+   "lo_max": -0.35335773849192154,
+   "hi_min": 10.288364989672985,
+   "hi_max": 10.404024763544925,
+   "iid_20min": [
+    -2.816683555598309,
+    8.845712106122896
+   ],
+   "n_ci": 16
+  },
+  "max_inventory_gross_usd": 96.25,
+  "max_inventory_single_usd": 80.01,
+  "worst_day": {
+   "day_sgt": "2026-10-25",
+   "pnl_usd": 0.5012,
+   "active_h": 3.001196666691038
+  },
+  "days_sgt": {
+   "2026-10-25": {
+    "pnl_usd": 0.5012,
+    "active_h": 3.001196666691038
+   }
+  }
+ }
+]
