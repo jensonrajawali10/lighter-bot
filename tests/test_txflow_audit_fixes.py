@@ -301,6 +301,7 @@ async def test_n11_a_modify_while_one_is_unconfirmed_goes_out_as_a_cancel(ex):
 @pytest.mark.asyncio
 async def test_n2_sweep_repeats_until_the_venue_is_clean_and_reports_leftovers(ex, caplog):
     await ex.start(background=False)
+    ex.venue.honor_cancels = False
     ex.venue.open_orders = [{"asset": 1, "oid": 77, "side": "B", "limitPx": "79000.0", "sz": "0.001",
                              "origSz": "0.001"}]
     reads = []

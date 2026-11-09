@@ -51,13 +51,16 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
+from .. import alerts
 from ..exchange import Exchange, OpResult
 from ..journal import Journal
 from ..markets import MarketSpec
 from ..orders import Cancel, CancelAll, Fill, LiveOrder, Modify, Op, Place, Veto
 from ..risk import RiskManager
+from ..suspend import Gap, SuspendDetector
+from . import dn_config
 from .dn_config import hedge_fees, leg_risk_params, leverage, pair_notional, turnover
-from .dn_risk import LegRisk
+from .dn_risk import FLATTEN_FILE, LegRisk
 from .dn_tuning import Sample, Tuner
 
 log = logging.getLogger("lbot.dn")
@@ -92,6 +95,9 @@ class FundingBook:
     (`carry.exit_tau_h`) times the level exit, which on the slow one lagged by days (audit 8, M4); `seed`
     starts both from the venues' settled hourly history instead of the first poll."""
 
+    GAP_S = 7200.0         # a sample later than this after the previous one is a GAP (a laptop sleep), not a poll:
+                           # the EMA does not move for it (a 40 h sleep once jumped the carry EMA with one poll)
+
     def __init__(self, tau_h: float, clock: Callable[[], float], fast_tau_h: float | None = None):
         self.tau = tau_h * 3600.0
         self.fast_tau = float(fast_tau_h) * 3600.0 if fast_tau_h else None
@@ -109,6 +115,8 @@ class FundingBook:
             self.fast[sym] = c
         else:
             dt = max(0.0, now - self._ema_t[sym])
+            if dt > self.GAP_S:
+                dt = 0.0
             a = 1.0 - math.exp(-dt / self.tau) if self.tau > 0 else 1.0
             self.ema[sym] += a * (c - self.ema[sym])
             if self.fast_tau:
@@ -118,6 +126,11 @@ class FundingBook:
         s = sgn(self.ema[sym])
         if s and self.sign_since.get(sym, (0, 0.0))[0] != s:
             self.sign_since[sym] = (s, now)
+
+    def forget(self, sym: str) -> None:
+        """Drop a market's EMAs so `seed` can start them again from settled history (after a long stall)."""
+        for d in (self.ema, self._ema_t, self.fast, self.sign_since, self.seeded):
+            d.pop(sym, None)
 
     def update(self, venue: str, sym: str, pct_h: float, at: float | None = None) -> None:
         self.rate[(venue, sym)] = (pct_h, self.clock() if at is None else at)
@@ -664,6 +677,8 @@ class PairController:
         self.why: dict[str, str] = {s: "" for s in self.markets}             # the reason behind each market's orders
         self.delever: dict | None = None             # an auto-deleverage in progress (see _delever_guard)
         self._delever_at = -1e18
+        self.leg_collateral: dict[str, dict] = {}    # leg -> its active single-leg collateral alert
+        self._leg_coll_said: dict[str, float] = {}
         self.collateral: dict | None = None          # the active collateral-imbalance alert
         self._collateral_said = -1e18
         self.activity_at = -1e18                     # last plan change made by the activity floor
@@ -708,6 +723,21 @@ class PairController:
         self._send_locks: dict[tuple[str, str], asyncio.Lock] = {}
         self.mono: Callable[[], float] = time.monotonic   # heartbeats: a wall-clock jump is not a stall
         self.beat: dict[str, float] = {"safety": self.mono(), "main": self.mono()}
+        # one SuspendDetector per loop (lbot/suspend.py): each loop measures ITS OWN gap on the wall and monotonic
+        # clocks, so a whole-process freeze (sleep, RAM stall) is seen by both and is never mistaken for a stuck loop
+        st = self.d["stall"]
+        self.sus = {name: SuspendDetector(float(per), float(st["threshold_s"]), wall=lambda: self.clock(),
+                                          mono=lambda: self.mono())
+                    for name, per in (("safety", self.d["safety_tick_s"]), ("main", self.d["tick_s"]))}
+        self.pending_gap: dict | None = None             # a stall seen, not yet reconciled: nothing new is placed
+        self._gap_done_wall = -1e18                      # wall time the last stall's reconcile finished
+        self.on_gap_reseed: Callable | None = None       # async (gap_s): re-seed the carry EMAs (dn_app)
+        self.stalls = 0
+        self._alert_at: dict[str, float] = {}
+        self._flatten_req: str | None = None             # flatten requested in code (flatten_on_exit)
+        self.flatten_file_seen = False
+        self.flatten_done = False
+        self._flatten_alert_at = -1e18
         self._restored_down: dict[str, float] = {}
         self._stall_logged = 0.0
         self.naked_since: dict[str, float | None] = {s: None for s in self.markets}
@@ -1160,7 +1190,7 @@ class PairController:
             self._hedged(f, signed, now)
         self.journal.write("fill", leg=leg.name, sym=f.symbol, side="sell" if f.is_ask else "buy", px=f.price,
                            sz=f.size, fee=round(f.fee_usd, 6), maker=f.maker, cid=f.cid,
-                           pos=leg.exchange.pos_units(f.symbol))
+                           pos=leg.exchange.pos_units(f.symbol), mid=getattr(f, "mid", None))
         self.wake.set()
 
     def _add_piece(self, sym: str, p: TxPiece) -> None:
@@ -1395,6 +1425,7 @@ class PairController:
                 self.fatal = f"{name} loop failed 5 ticks in a row"
                 log.critical("FATAL: %s: cancelling every resting order and stopping (the supervisor restarts)",
                              self.fatal)
+                self._alert("crit", "fatal", f"FATAL: {self.fatal}: orders cancelled, the bot stops")
                 try:
                     await self.cancel_all(self.fatal)
                 except Exception:  # noqa: BLE001
@@ -1440,16 +1471,29 @@ class PairController:
         """Returns True when a stage failed."""
         now = self.clock()
         self.beat["safety"] = self.mono()
+        gap = self.sus["safety"].check()
+        if gap is not None:
+            self._note_gap("safety", gap)
         ok = await self._stage("advance", self._advance, now)
         ok &= await self._stage("health", self._update_health, now)
+        if self.pending_gap is not None:
+            # a stall: reconcile both legs from the venues BEFORE any new order, hedge or otherwise
+            ok &= await self._stage("stall", self._after_gap)
+            if self.pending_gap is not None:
+                return not ok
+        flatten = self.flatten_active()
+        if self.flatten_file_seen and not flatten and not self.flatten_done:
+            self._flatten_aborted()
         try:
-            stop = self.tx.risk.stop_file()
+            stop = self.tx.risk.stop_file()          # FLATTEN hides STOP (LegRisk.stop_file): FLATTEN beats STOP
         except Exception:  # noqa: BLE001 - cannot read the folder: treat as STOP
             stop = True
-        if stop:
+        if flatten:
+            ok &= await self._stage("flatten", self._flatten_tick)
+        elif stop:
             ok &= await self._stage("stop", self._on_stop)
             return not ok
-        if self.stopped:
+        if self.stopped and not flatten:
             self.stopped = False
             log.warning("STOP file gone: the bot stays paused until `resume`")
             self.pair_risk.paused = self.pair_risk.paused or "STOP file was present: `resume` when ready"
@@ -1463,8 +1507,38 @@ class PairController:
         return not ok
 
     async def tick(self) -> bool:
-        """The main loop's tick. Returns True when a stage failed."""
+        """The main loop's tick (once per iteration: the heartbeat goes out here). True when a stage failed."""
+        failed = await self._tick()
+        self._heartbeat()
+        return failed
+
+    def _heartbeat(self) -> None:
+        try:
+            ok = (self.fatal is None and not self.stopped and not self.flatten_active() and
+                  self.pair_risk.halted() is None and self.venue_up(self.tx) and self.venue_up(self.hl))
+            alerts.heartbeat(ok=bool(ok), note="" if ok else (self.fatal or "halted or a venue is down"))
+        except Exception:  # noqa: BLE001 - alerts never stop the bot
+            log.exception("alerts.heartbeat failed")
+
+    def _alert(self, level: str, key: str, text: str, every: float = 0.0) -> None:
+        """alerts.alert that never raises; `every` rate-limits one key locally (seconds, on the bot's clock)."""
         now = self.clock()
+        if every and now - self._alert_at.get(key, -1e18) < every:
+            return
+        self._alert_at[key] = now
+        try:
+            alerts.alert(level, key, text)
+        except Exception:  # noqa: BLE001
+            log.exception("alerts.alert failed")
+
+    async def _tick(self) -> bool:
+        now = self.clock()
+        gap = self.sus["main"].check()
+        if gap is not None:
+            self._note_gap("main", gap)
+        if self.flatten_active() or self.flatten_done:
+            self.beat["main"] = self.mono()
+            return False                                 # the safety loop owns FLATTEN
         try:
             stop = self.tx.risk.stop_file()
         except Exception:  # noqa: BLE001
@@ -1472,12 +1546,17 @@ class PairController:
         if stop or self.stopped:
             return False                                 # the safety loop owns STOP
         self.beat["main"] = self.mono()
+        if self.pending_gap is not None:
+            return False                                 # a stall is being reconciled: place nothing yet
         lag = self.beat["main"] - self.beat["safety"]
         if lag > 3.0:
-            # the safety loop (hedges, STOP) is stuck: place nothing; after 60 s stop for a restart (audit-2 N6)
+            # the safety loop (hedges, STOP) is stuck while THIS loop kept running (a whole-process freeze shows up
+            # as a gap on this loop's own detector and never reaches here): place nothing; after 60 s stop for a
+            # restart (audit-2 N6)
             if lag > 60.0 and not self._stop_req:
                 self.fatal = f"safety loop silent {lag:.0f} s"
                 log.critical("FATAL: %s: stopping so the supervisor restarts the bot", self.fatal)
+                self._alert("crit", "fatal", f"FATAL: {self.fatal}: the bot stops and is restarted")
                 self.request_stop()
                 return True
             if now - self._stall_logged >= 10.0:
@@ -1506,6 +1585,205 @@ class PairController:
             self.save_state()                            # the epoch ledger survives restarts (N9)
         self._last_tick = now
         return not ok
+
+    # ------------------------------------------------------------------ stalls (sleep, RAM freeze)
+    def _note_gap(self, loop: str, gap: Gap) -> None:
+        """A loop was frozen for gap.seconds. Whichever loop sees it first, the stuck-loop guard's clock restarts
+        (a whole-process freeze is not a stuck safety loop), and the safety loop reconciles before anything new."""
+        self.beat["safety"] = self.beat["main"] = self.mono()
+        pg = self.pending_gap
+        if pg is None and gap.started_wall < self._gap_done_wall:
+            return                                       # the same freeze, seen by the other loop after the reconcile
+        if pg is None:
+            self.pending_gap = {"gap": gap, "loops": {loop}, "t": self.clock(), "tries": 0, "announced": False}
+        else:
+            pg["loops"].add(loop)
+            if gap.seconds > pg["gap"].seconds:
+                pg["gap"] = gap
+
+    async def _after_gap(self) -> None:
+        """After a stall: cancel every resting order on both venues (they rested unwatched), reconcile positions,
+        open orders and equity from the venues, re-check naked exposure (the hedge stage right after hedges it), skip
+        the funding of the gap and re-seed a stale carry EMA. Retried every safety tick for up to
+        dn.stall.recon_timeout_s; the pair never sits blocked for longer than that."""
+        pg = self.pending_gap
+        if pg is None:
+            return
+        gap: Gap = pg["gap"]
+        now = self.clock()
+        st = self.d["stall"]
+        if not pg["announced"]:
+            pg["announced"] = True
+            self.stalls += 1
+            log.error("STALL: %s (seen by %s): reconciling both legs before any new order", gap.describe(),
+                      "+".join(sorted(pg["loops"])))
+            self.journal.write("stall", seconds=round(gap.seconds, 1), wall_s=round(gap.wall_s, 1),
+                               mono_s=round(gap.mono_s, 1), loops=sorted(pg["loops"]),
+                               started=gap.started_wall)
+            self._alert("warn", "stall", f"{gap.describe()}: reconciling both legs before any new order")
+            await self._funding_gap(gap, now)
+        pg["tries"] += 1
+        timeout = float(st["recon_timeout_s"])
+        failed = []
+        for leg in (self.tx, self.hl):
+            ex = leg.exchange
+            try:
+                fn = getattr(ex, "after_stall", None)
+                if fn is not None:                       # the adapter cancels what the VENUE lists, then reconciles
+                    await asyncio.wait_for(fn(gap.seconds), timeout)
+                else:
+                    if any(o.status != "cancelling" for o in ex.live_orders()):
+                        await self.send(leg, [CancelAll(None)], why="stall: cancel everything", urgent=True)
+                    rec = getattr(ex, "reconcile", None)
+                    if rec is not None:
+                        await asyncio.wait_for(rec(), timeout)
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:  # noqa: BLE001
+                failed.append(f"{leg.name}: {e!r}")
+        if failed:
+            if now - pg["t"] < timeout:
+                log.warning("stall reconcile incomplete (%s): retrying", "; ".join(failed))
+                return
+            log.critical("stall reconcile still failing after %.0f s (%s): carrying on with the last known state",
+                         now - pg["t"], "; ".join(failed))
+            self._alert("crit", "stall:reconcile", "reconcile after a stall failed: " + "; ".join(failed))
+        for s in self.markets:
+            self.work[s] = None
+            self.mhedge[s] = None
+            self.hedge_cid[s] = None
+            self.naked_since[s] = None                   # the naked timers restart from now, not from before the gap
+            self.naked_ref[s] = None
+        for k in list(self.unwind_cid):
+            self.unwind_cid[k] = None
+        naked = {s: round(self.naked_usd(s), 2) for s in self.markets if self.naked_usd(s) > self.tol(s)}
+        self.journal.write("stall_reconciled", seconds=round(gap.seconds, 1), naked=naked,
+                           positions={s: (self.tx.exchange.pos_units(s), self.hl.exchange.pos_units(s))
+                                      for s in self.markets}, ok=not failed)
+        if naked:
+            log.critical("STALL: naked exposure after the reconcile: %s USD: hedging now", naked)
+            self._alert("crit", "stall:naked", f"naked after a {gap.seconds:.0f} s stall: {naked} USD; hedging now")
+        self.pending_gap = None
+        self._gap_done_wall = self.clock()
+        self.beat["safety"] = self.beat["main"] = self.mono()
+
+    async def _funding_gap(self, gap: Gap, now: float) -> None:
+        """Never apply one funding poll across a gap: FundingBook ignores a sample more than GAP_S after the last one,
+        the gap's hourly payments are not booked as one, and for a long gap the EMA is re-seeded from settled history
+        (dn_app._reseed_carry; where there is no history source the old EMA is kept, not jumped)."""
+        self._funding_hour = int(now // 3600)
+        self.journal.write("funding-gap", hours=round(gap.seconds / 3600.0, 2))
+        if gap.seconds >= float(self.d["stall"]["reseed_after_h"]) * 3600.0 and self.on_gap_reseed is not None:
+            try:
+                await asyncio.wait_for(self.on_gap_reseed(gap.seconds), float(self.d["stall"]["recon_timeout_s"]))
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:  # noqa: BLE001
+                log.warning("carry re-seed after the stall failed: %r (the old EMA is kept)", e)
+
+    # ------------------------------------------------------------------ FLATTEN (flatten-only mode)
+    def _flatten_file(self) -> bool:
+        try:
+            return (Path(self.tx.risk.root) / FLATTEN_FILE).exists()
+        except Exception:  # noqa: BLE001
+            return False
+
+    def flatten_active(self) -> bool:
+        return self._flatten_req is not None or self._flatten_file()
+
+    def _is_flat(self) -> bool:
+        """Both legs flat (dust under a venue's minimum order counts as flat: nothing could close it), nothing
+        resting, no send with an unknown outcome."""
+        for leg in (self.tx, self.hl):
+            if leg.exchange.live_orders():
+                return False
+            for s in self.markets:
+                u = leg.exchange.pos_units(s)
+                if u and abs(u) * (leg.mid(s) or 0.0) >= self.venue_min_usd(leg, s) * 0.999:
+                    return False
+        return not any(self.tx_unsettled(s) or self.hedge_unsettled(s) for s in self.markets)
+
+    def hedge_unsettled(self, sym: str) -> bool:
+        fn = getattr(self.hl.exchange, "unsettled", None)
+        return bool(fn and fn(sym))
+
+    async def _flatten_tick(self) -> None:
+        """Flatten-only: no new risk, cancel all, close BOTH legs together with reduce-only IOCs (the `flatten` path).
+        With a venue down the other leg is NOT closed (that would leave the first one naked): it keeps hedging and
+        alerts. It never gives up: it keeps trying and alerts every dn.exit.flatten_alert_s."""
+        if self.flatten_done:
+            return
+        now = self.clock()
+        file = self._flatten_file()
+        if file and not self.flatten_file_seen:
+            self.flatten_file_seen = True
+            log.critical("FLATTEN file: no new risk; cancelling everything and closing BOTH legs")
+            self.journal.write("flatten_mode", source="file")
+            self._alert("crit", "flatten", "FLATTEN file present: closing both legs, then exiting")
+        self.flattening = True
+        if self._is_flat():
+            await self._flatten_finish("file" if file else "request")
+            return
+        if self.venue_up(self.tx) and self.venue_up(self.hl):
+            await self._flatten_step()
+            only_orders = all(abs(l.exchange.pos_units(s)) * (l.mid(s) or 0.0) < self.venue_min_usd(l, s) * 0.999
+                              for l in (self.tx, self.hl) for s in self.markets)
+            if only_orders and any(o.status != "cancelling" for l in (self.tx, self.hl)
+                                   for o in l.exchange.live_orders()):
+                await self.cancel_all("flatten: only resting orders left")
+            await self._stuck_cancels(now)
+        every = float(self.d["exit"]["flatten_alert_s"])
+        if now - self._flatten_alert_at >= every:
+            self._flatten_alert_at = now
+            left = {s: (self.tx.exchange.pos_units(s), self.hl.exchange.pos_units(s)) for s in self.markets
+                    if self.tx.exchange.pos_units(s) or self.hl.exchange.pos_units(s)}
+            down = [l.name for l in (self.tx, self.hl) if not self.venue_up(l)]
+            self._alert("crit", "flatten:incomplete", f"FLATTEN not flat yet: positions {left}"
+                        f"{'; venue down: ' + ','.join(down) if down else ''}")
+
+    async def _flatten_finish(self, src: str) -> None:
+        positions = {s: {"txflow": self.tx.exchange.pos_units(s), "hedge": self.hl.exchange.pos_units(s)}
+                     for s in self.markets
+                     if self.tx.exchange.pos_units(s) or self.hl.exchange.pos_units(s)}
+        self.flatten_done = True
+        self.journal.write("flattened", source=src, positions=positions)
+        log.warning("FLATTEN done: both legs flat (%s)", positions or "no dust")
+        if src == "file":
+            root = Path(self.tx.risk.root) / "logs"
+            root.mkdir(parents=True, exist_ok=True)
+            marker = root / f"flattened-{dn_config.channel(self.mode, self.cfg)}.json"
+            tmp = marker.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"t": time.time(), "ok": True, "positions": positions}), encoding="utf-8")
+            tmp.replace(marker)
+            self._alert("info", "flatten:done", "FLATTEN done: both legs flat; exiting")
+            self.request_stop()
+
+    def _flatten_aborted(self) -> None:
+        self.flatten_file_seen = False
+        self.flattening = False
+        self.pair_risk.paused = (self.pair_risk.paused or
+                                 "FLATTEN file was removed before both legs were flat: `resume` when ready")
+        self._sync_halts()
+        self.save_state()
+        log.error("FLATTEN file removed before both legs were flat: the bot stays paused until `resume`")
+        self.journal.write("flatten_aborted")
+        self._alert("warn", "flatten", "FLATTEN file removed before flat: bot paused, positions kept")
+
+    async def flatten_now(self, why: str, timeout_s: float = 90.0, pause=None) -> bool:
+        """Close both legs in code (dn.exit.flatten_on_exit), for at most timeout_s; True when flat. `pause` replaces
+        the 0.25 s sleep between ticks (tests drive a fake clock with it)."""
+        self._flatten_req = why
+        log.warning("flatten on exit (%s): closing both legs before the bot stops", why)
+        self.journal.write("flatten_mode", source=why)
+        end = self.mono() + timeout_s
+        while self.mono() < end:
+            await self.safety_tick()
+            if self._is_flat():
+                return True
+            await (pause() if pause else asyncio.sleep(0.25))
+        self._alert("crit", "flatten:incomplete", f"flatten on exit ({why}) did not get flat in {timeout_s:.0f} s: "
+                    "positions stay open")
+        return False
 
     def _advance(self, now: float) -> None:
         for leg in (self.tx, self.hl):
@@ -1550,6 +1828,9 @@ class PairController:
             self.save_state()
             log.error("pair loss halt: %s; positions %s, then flat until `resume`", self.pair_risk.loss_halt,
                       "flattened" if self.cfg["risk"].get("flatten_on_loss_halt", True) else "held")
+            self._alert("crit", "halt:pair-loss", f"PAIR LOSS STOP: {self.pair_risk.loss_halt}; positions "
+                        f"{'flattened' if self.cfg['risk'].get('flatten_on_loss_halt', True) else 'held'}, "
+                        "flat until `resume`")
         self._was_loss_halted = bool(self.pair_risk.loss_halt)
 
     def _guards(self, now: float) -> None:
@@ -1683,6 +1964,7 @@ class PairController:
             self.stopped = True
             self._last_status = 0.0                      # say what stays open right away
             log.error("STOP file: cancelling every resting order on both venues; NOTHING is flattened")
+            self._alert("warn", "stop", "STOP file: every resting order cancelled on both venues; positions stay open")
             self.pair_risk.paused = self.pair_risk.paused or "STOP file was present: `resume` when ready"
             self.save_state()                            # a restart (STOP file gone) must stay paused (audit-4 L4)
         if any(o.status != "cancelling" for l in (self.tx, self.hl) for o in l.exchange.live_orders()):
@@ -1714,6 +1996,9 @@ class PairController:
                      or any(not leg.book(s).ready for s in self.markets))
             healthy = leg.exchange.healthy() if not leg.paper else True
             up = not stale and healthy
+            if not up and leg.down_since is not None and now - leg.down_since > 300.0:
+                self._alert("crit", f"venue-down:{leg.name}", f"{leg.name} venue down {(now - leg.down_since) / 60:.0f} "
+                            "min", every=300.0)
             if up and leg.down_since is not None:
                 log.warning("%s is back after %.0f s", leg.name, now - leg.down_since)
                 self.journal.write("venue_up", leg=leg.name, down_s=round(now - leg.down_since, 1))
@@ -2121,6 +2406,9 @@ class PairController:
         age = now - self.naked_since[sym]
         ref = self.naked_ref[sym] or mid
         adverse = (ref - mid) / ref * 1e4 if net_units > 0 else (mid - ref) / ref * 1e4
+        if age >= lg["max_s"] or adverse >= lg["max_gap_bps"]:
+            self._alert("crit", f"naked:{sym}", f"NAKED {sym} ${abs(net_units) * mid:.0f} for {age:.0f} s "
+                        f"({adverse:.1f} bps adverse): past the legging limit", every=60.0)
         if age < lg["max_s"] and adverse < lg["max_gap_bps"]:
             return
         if self.hedge_busy(sym) and age < self.d["hedge"]["stale_s"] and adverse < lg["max_gap_bps"]:
@@ -2131,6 +2419,8 @@ class PairController:
             self.ledger.forced_flattens += 1
             log.error("LEGGING: %s naked %+.6f units ($%.0f) for %.1f s, %.1f bps adverse: flattening the excess",
                       sym, net_units, abs(net_units) * mid, age, adverse)
+            self._alert("crit", f"flatten:{sym}", f"FORCED FLATTEN {sym}: naked ${abs(net_units) * mid:.0f} for "
+                        f"{age:.0f} s, {adverse:.1f} bps adverse: the excess is being closed")
             self.journal.write("leg_flatten", sym=sym, net_units=net_units, age_s=round(age, 2),
                                adverse_bps=round(adverse, 2))
         self.cooldown_until = now + lg["cooldown_s"]
@@ -2253,6 +2543,8 @@ class PairController:
                     L.delever_taker_events += 1
                     log.error("DELEVERAGE going taker: %s %s %.2f%% to liquidation (T %.2f%%) after %.0f s",
                               worst[1].name, worst[2], worst[3], worst[4], now - dv["t"])
+                    self._alert("crit", "delever:taker", f"DELEVERAGE going taker: {worst[1].name} {worst[2]} "
+                                f"{worst[3]:.2f}% to liquidation (T {worst[4]:.2f}%)")
                     self.journal.write("delever_urgent", leg=worst[1].name, sym=worst[2], distance_pct=round(worst[3], 3),
                                        threshold_pct=round(worst[4], 3))
                 return
@@ -2281,6 +2573,8 @@ class PairController:
             L.delever_taker_events += 1
         log.error("DELEVERAGE: %s; trimming both legs of every market to x%.2f (%s)", why, r,
                   "IOCs now" if urgent else "maker orders first")
+        self._alert("crit" if urgent else "warn", "delever", f"DELEVERAGE: {why}; trimming both legs to x{r:.2f} "
+                    f"({'IOCs now' if urgent else 'maker orders first'})")
         self.journal.write("delever", leg=leg.name, sym=sym, distance_pct=round(ld, 3), threshold_pct=round(t, 3),
                            factor=round(r, 4), urgent=urgent, move_1h_pct=self.moves.range_pct(sym),
                            plans={s: p.__dict__ for s, p in self.plans.items()})
@@ -2339,11 +2633,70 @@ class PairController:
         L = self.ledger
         return L.tx_fees + L.hl_fees + L.legging_cost
 
+    def _leg_collateral_guard(self, now: float) -> None:
+        """SINGLE-LEG COLLATERAL ALERT. Each leg on its own: its free margin under collateral.low_free_pct, or its
+        liquidation distance on any held market under liq_alert_x_T x T. The imbalance alert below needs the OTHER
+        leg to be over high_free_pct, which cannot happen at equal notional, so it never fired; this one does not look
+        at the other leg. Says how much to move IN and which price direction hurts that leg (a short leg: rally; a
+        long leg: drop). An active alert clears 2 points / 10% past its bar."""
+        c = self.d["collateral"]
+        active = self.leg_collateral
+        for leg in (self.tx, self.hl):
+            eq, f = leg.equity(), self.free_pct(leg)
+            held = [s for s in self.markets if leg.exchange.pos_units(s)]
+            if eq is None or f is None or not held:
+                if active.pop(leg.name, None) is not None:
+                    self.journal.write("collateral_leg_ok", leg=leg.name)
+                continue
+            on = leg.name in active
+            gross = leg.gross(self.markets)
+            reasons, usd, sym = [], 0.0, max(held, key=lambda s: abs(leg.exchange.pos_units(s)) * (leg.mid(s) or 0.0))
+            if f < float(c["low_free_pct"]) + (2.0 if on else 0.0):
+                target_free = 2.0 * float(c["low_free_pct"]) / 100.0
+                need = gross / self.lev[leg.name] / max(1e-9, 1.0 - target_free) - eq
+                usd = max(usd, need)
+                reasons.append(f"free margin {f:.1f}% < {c['low_free_pct']:.0f}%")
+            worst = None
+            for s in held:
+                ld = leg.exchange.liq_distance_pct(s)
+                if ld is None:
+                    continue
+                bar = self.threshold_pct(s) * float(c["liq_alert_x_T"]) * (1.1 if on else 1.0)
+                if ld < bar and (worst is None or ld / bar < worst[0]):
+                    worst = (ld / bar, s, ld, bar)
+            if worst is not None:
+                _, sym, ld, bar = worst
+                usd = max(usd, gross * (bar * 1.25 - ld) / 100.0)
+                reasons.append(f"{sym} liquidation {ld:.1f}% away < {bar:.1f}%")
+            if not reasons:
+                if active.pop(leg.name, None) is not None:
+                    log.warning("%s collateral back above its thresholds", leg.name)
+                    self.journal.write("collateral_leg_ok", leg=leg.name)
+                continue
+            usd = max(5.0, round(max(usd, 0.0) / 5.0) * 5.0)
+            u = leg.exchange.pos_units(sym)
+            hurt = "a price rally" if u < 0 else "a price drop"
+            other = self.hl if leg is self.tx else self.tx
+            of = self.free_pct(other)
+            src = other.venue if of is not None and of > float(c["high_free_pct"]) else "your wallet"
+            alert = {"leg": leg.name, "sym": sym, "usd": usd, "reasons": reasons, "hurt_by": hurt, "from": src}
+            new = not on
+            active[leg.name] = alert
+            if new or now - self._leg_coll_said.get(leg.name, -1e18) >= c["alert_every_min"] * 60:
+                self._leg_coll_said[leg.name] = now
+                text = (f"COLLATERAL {leg.name} {sym}: {'; '.join(reasons)}. Move about ${usd:.0f} INTO {leg.venue} "
+                        f"from {src} ({leg.name} is {'short' if u < 0 else 'long'}: {hurt} hurts it). "
+                        f"`rebase +{usd:.0f}` once it arrives")
+                log.critical(text)
+                self.journal.write("collateral_leg_alert", **alert)
+                self._alert("crit", f"collateral:{leg.name}:{sym}", text)
+
     def _collateral_guard(self, now: float) -> None:
         """COLLATERAL-IMBALANCE ALERT: one leg's free margin under collateral.low_free_pct while the other's is over
         high_free_pct. Says how much to move where (the amount that evens out both legs' free margin); the bot never
         moves funds. Shown in `status`, the monitor (tools/dn_status.py) and the log."""
         c = self.d["collateral"]
+        self._leg_collateral_guard(now)
         legs = {}
         for leg in (self.tx, self.hl):
             eq, f = leg.equity(), self.free_pct(leg)
@@ -2476,6 +2829,8 @@ class PairController:
                              "naked: the hedger closes it (reduce-only) while the bot stays paused", down.name,
                              (now - down.down_since) / 60, up.name, down.name)
                 self.journal.write("outage_flatten", down=down.name, flatten=up.name)
+                self._alert("crit", "outage-flatten", f"OUTAGE: {down.name} down {lim / 60:.0f} min: flattening the "
+                            f"{up.name} leg; bot paused")
 
     # ------------------------------------------------------------------ console helpers
     def status_line(self) -> str:

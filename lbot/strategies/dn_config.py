@@ -186,7 +186,19 @@ DN_DEFAULTS: dict = {
         # COLLATERAL-IMBALANCE ALERT: one leg's free margin ((equity - gross / leverage) / equity) below low_free_pct
         # while the other's is above high_free_pct: ctl status, the monitor and the log say how much to move where.
         # Transfers are manual: the bot never moves funds and never holds a withdrawal-capable key.
-        "collateral": {"low_free_pct": 10.0, "high_free_pct": 30.0, "alert_every_min": 30.0},
+        # SINGLE-LEG alert, independent of the other leg: a leg whose free margin is under low_free_pct, or whose
+        # liquidation distance is under liq_alert_x_T x T (the deleverage threshold), gets a crit alert
+        # `collateral:<leg>:<sym>` with the USD to move in (the bot never moves funds).
+        "collateral": {"low_free_pct": 10.0, "high_free_pct": 30.0, "alert_every_min": 30.0,
+                       "liq_alert_x_T": 1.25},
+        # SUSPEND / STALL (lbot/suspend.py): each loop measures its own gap; one over threshold_s (beyond its tick)
+        # cancels every resting order, reconciles both legs from the venues before any new order, skips the gap's
+        # funding, and after reseed_after_h re-seeds the carry EMA from settled history.
+        "stall": {"threshold_s": 30.0, "reseed_after_h": 3.0, "recon_timeout_s": 60.0},
+        # EXIT. flatten_on_exit: a CLEAN exit (run length reached, SIGINT/SIGTERM) first closes BOTH legs. Default
+        # false for a pair: closing a carry pair costs the round trip (about 2 x the one-way cost) and the hedged
+        # pair is safe to leave. A crash/FATAL restart never flattens. The FLATTEN file always flattens.
+        "exit": {"flatten_on_exit": False, "flatten_alert_s": 300.0, "flatten_timeout_s": 120.0},
         # Hedge-book depth cap: one market's notional <= max_frac x the thinner side of the hedge book within
         # within_bps (EMA, tau_min). Lighter-RH on 25 Oct: > $1M a side within 5 bps on BTC/ETH, > $130k on SOL.
         "depth": {"within_bps": 10.0, "max_frac": 0.25, "tau_min": 30.0},
@@ -420,6 +432,13 @@ def validate_dn(cfg: dict) -> None:
             raise core.ConfigError(f"dn.leverage.{leg} {lev:g}x leaves {(1 / lev - mmr) * 100:.1f}% to liquidation "
                                    f"at full size, under the entry floor {dl['min_pct'] * dl['entry_headroom']:.1f}%")
     c = d["collateral"]
+    if not float(c["liq_alert_x_T"]) >= 1.0:
+        raise core.ConfigError("dn.collateral.liq_alert_x_T must be >= 1")
+    if not (float(d["stall"]["threshold_s"]) > 0 and float(d["stall"]["reseed_after_h"]) >= 0
+            and float(d["stall"]["recon_timeout_s"]) > 0):
+        raise core.ConfigError("dn.stall: threshold_s > 0, reseed_after_h >= 0, recon_timeout_s > 0")
+    if not (float(d["exit"]["flatten_alert_s"]) > 0 and float(d["exit"]["flatten_timeout_s"]) > 0):
+        raise core.ConfigError("dn.exit: flatten_alert_s > 0, flatten_timeout_s > 0")
     if not 0 <= c["low_free_pct"] < c["high_free_pct"] <= 100:
         raise core.ConfigError("dn.collateral: 0 <= low_free_pct < high_free_pct <= 100")
     if not (d["depth"]["within_bps"] > 0 and 0 < d["depth"]["max_frac"] <= 1):
@@ -538,6 +557,57 @@ def check_pair_gate(cfg: dict, mode: str, live_flag: bool) -> None:
             raise EnvError("TxFlow live trading needs TxFlow's WRITTEN bot permission (Terms 3.1(l)): set "
                            "txflow.bot_permission_confirmed: true and txflow.permission_reference")
         check_lighter_mainnet_hedge(cfg)
+
+
+# HARD CEILINGS for testnet and live (paper is unaffected): code, not config. Raising one means editing this file.
+HARD_CEILINGS = {"collateral_usd_per_leg": 1000.0, "notional_usd_per_leg": 2500.0, "pair_loss_stop_usd_day": 50.0,
+                 "leverage": 10.0}
+
+# CALIBRATED COST FLOOR (docs/delta-neutral-costs.md, tools/dn_costcal.py, research/dn-costcal-2026-11-09): the lower
+# 95% bound of the realized one-way cost (fees + legging, bps of primary volume) of the TxFlow + Lighter-RH pair in
+# paper, both hedge modes. A config whose planner cost model is below it is too optimistic: warn in paper, refuse in
+# testnet/live. The dYdX + Lighter (XMR) pair has no floor: its paper journals carry no decision-time mid, so its
+# cost (taker entry crossing a 6-127 bps book) is not measurable from them.
+COST_FLOOR_BPS = {"txflow": 4.0}
+
+
+def check_hard_ceilings(cfg: dict, mode: str) -> list[str]:
+    """Problems against HARD_CEILINGS. testnet/live: raises EnvError listing them; paper: returns them (a warning)."""
+    c = HARD_CEILINGS
+    bad = []
+    for leg, cap in (("txflow", cfg["capital_usd"]), ("hedge", cfg["dn"]["hedge_capital_usd"])):
+        if float(cap) > c["collateral_usd_per_leg"] + 1e-9:
+            bad.append(f"{leg} collateral ${float(cap):,.0f} > ${c['collateral_usd_per_leg']:,.0f} per leg")
+        if leverage(cfg, leg) > c["leverage"] + 1e-9:
+            bad.append(f"{leg} leverage {leverage(cfg, leg):g}x > {c['leverage']:g}x")
+    n = pair_notional(cfg)
+    if n > c["notional_usd_per_leg"] + 1e-9:
+        bad.append(f"notional per leg ${n:,.0f} > ${c['notional_usd_per_leg']:,.0f} (set dn.notional_usd)")
+    if float(cfg["risk"]["daily_loss_usd"]) > c["pair_loss_stop_usd_day"] + 1e-9:
+        bad.append(f"pair loss stop ${float(cfg['risk']['daily_loss_usd']):,.0f}/day > "
+                   f"${c['pair_loss_stop_usd_day']:,.0f}/day")
+    if bad and mode in ("testnet", "live"):
+        raise EnvError(f"{mode} refused, over the hard ceilings in code (lbot/strategies/dn_config.HARD_CEILINGS): "
+                       + "; ".join(bad))
+    return bad
+
+
+def check_cost_floor(cfg: dict, mode: str) -> str | None:
+    """None when the planner's one-way cost model is at or above the calibrated floor (or the pair has none);
+    else the warning text. testnet/live: raises EnvError instead."""
+    floor = COST_FLOOR_BPS.get(primary_venue(cfg))
+    if floor is None:
+        return None
+    from .delta_neutral import one_way_cost_bps         # lazy: delta_neutral imports this module
+    model = one_way_cost_bps(cfg)
+    if model >= floor - 1e-9:
+        return None
+    msg = (f"cost model {model:.2f} bps one way is below the calibrated floor {floor:.1f} bps (paper realized "
+           f"5.1 bps, 95% CI 4.0-6.3: docs/delta-neutral-costs.md): set dn.costs_bps (legging 3.2, hedge_taker_share "
+           "0.8, as in config.dn-paper.example.yaml)")
+    if mode in ("testnet", "live"):
+        raise EnvError(f"{mode} refused: {msg}")
+    return msg
 
 
 def channel(mode: str, cfg: dict | None = None) -> str:

@@ -31,7 +31,22 @@ class PairView(Protocol):
     def hedge_room_ok(self, sym: str, add_usd: float) -> str | None: ...
 
 
-class LegRisk(RiskManager):
+FLATTEN_FILE = "FLATTEN"
+
+
+class FlattenBeatsStop:
+    """Mixin for a RiskManager: while the FLATTEN file exists the STOP file does not count. STOP vetoes every order,
+    reduce-only ones included, and a flatten has to send exactly those: FLATTEN beats STOP."""
+
+    def stop_file(self) -> bool:
+        return super().stop_file() and not (self.root / FLATTEN_FILE).exists()
+
+
+class PairRisk(FlattenBeatsStop, RiskManager):
+    """The pair-level manager (daily loss, pause): same STOP rule as the legs."""
+
+
+class LegRisk(FlattenBeatsStop, RiskManager):
     def __init__(self, *a, leg: str, dn: dict, pair: PairView | None = None, **kw):
         super().__init__(*a, **kw)
         self.leg = leg                    # "txflow" | "hedge"

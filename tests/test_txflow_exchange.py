@@ -38,6 +38,7 @@ class FakeTx:
         self.fills: list[dict] = []
         self.eligible = {"success": True, "data": {"eligible": True}}
         self.info_calls: list[str] = []
+        self.honor_cancels = True                      # False: a venue that ignores cancels
 
     async def post(self, path, body, raw=False):
         if path == "/account-status":
@@ -51,6 +52,9 @@ class FakeTx:
         r = self.script.pop(0) if self.script else ok_resp()
         if isinstance(r, Exception):
             raise r
+        if a.get("type") == "cancel" and r[0] == 200 and self.honor_cancels:                 # an executed cancel takes the order off the book
+            gone = {(c.get("a"), c.get("o")) for c in a.get("cancels") or []}
+            self.open_orders = [o for o in self.open_orders if (o.get("asset"), o.get("oid")) not in gone]
         return r
 
     async def info(self, body):

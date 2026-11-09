@@ -146,6 +146,7 @@ class TxFlowExchange(Exchange):
         self._mismatch_first: dict[str, float] = {}
         self._recent: deque = deque(maxlen=200)       # orders closed lately, so late fills still find their cid
         self._unsettled: dict[str, bool] = {}          # sym -> a send's outcome is unknown until reconcile
+        self._place_unknown: dict[str, bool] = {}      # sym -> a PLACE's outcome is unknown: no new opening order
         self._ws_connected = False
         self._ws_up = asyncio.Event()
         self._ws_task: asyncio.Task | None = None
@@ -191,6 +192,10 @@ class TxFlowExchange(Exchange):
                  self.creds.account[-4:], self.env.name, self.signer.address[:6], self.signer.address[-4:],
                  self.rest_equity)
         await self._clear_orphans()
+        left = await self.sweep(8.0)                  # TxFlow orders never expire: start only on a verified clean book
+        if left:
+            raise SignError(f"{left} resting order(s) on {self.env.name} could not be cancelled at start: cancel "
+                            "them in the TxFlow app, then start the bot")
         await self._ensure_leverage()
         self._started = True
         if not background:
@@ -295,7 +300,28 @@ class TxFlowExchange(Exchange):
     def healthy(self) -> bool:
         """False (quotes pulled) when the account stream is down, equity is older than 2 minutes, or the
         venue refused the agent/account."""
-        return self._ws_connected and self.clock() - self._rest_at < 120 and self.fatal is None
+        resynced = self._gap_since is None or self._gap_first_done      # after a stream drop: REST read first
+        return self._ws_connected and self.clock() - self._rest_at < 120 and self.fatal is None and resynced
+
+    async def after_stall(self, gap_s: float) -> None:
+        """The whole process was frozen for gap_s (sleep, RAM stall): our resting orders were unwatched and TxFlow
+        orders never expire. Cancel EVERY order the venue lists for us now, then re-read positions, equity and open
+        orders over REST and refill the fills missed in the gap. Called by the pair bot's stall handler; the market
+        maker can call it from its own."""
+        now = self.clock()
+        since = now - gap_s
+        self._gap_since = since if self._gap_since is None else min(self._gap_since, since)
+        self._gap_first_done, self._gap_refills = False, 0
+        left = await self.sweep(10.0)
+        if left:
+            log.error("after a %.0f s stall %d order(s) are still resting on TxFlow", gap_s, left)
+        await self.reconcile()
+        try:
+            await self._refill_fills(since)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:  # noqa: BLE001 - the periodic reconcile refills again while the gap is open
+            log.warning("txflow fill refill after a stall failed: %r", e)
 
     def unsettled(self, sym: str) -> bool:
         """True while the venue's state for `sym` is not known: a send with an unknown outcome that no
@@ -418,6 +444,16 @@ class TxFlowExchange(Exchange):
             elif isinstance(op, Cancel):
                 kind = "cancel"
             elif isinstance(op, Place):
+                if op.cid in self.orders:
+                    # the same client id again (a retry after a timeout or a 5xx): never a second request. The first
+                    # one may be resting; the reconcile that settles it either confirms it or drops it
+                    results[i] = OpResult(False, "duplicate-cid")
+                    continue
+                if self._place_unknown.get(op.symbol) and not op.reduce_only:
+                    # an earlier PLACE on this market has an unknown outcome and may be resting: a NEW order now could
+                    # double the exposure. Reduce-only orders (unwinds, flattens) still go
+                    results[i] = OpResult(False, "unsettled")
+                    continue
                 kind = "place"
             else:
                 raise TypeError(f"unexpected op {op!r}")
@@ -556,6 +592,9 @@ class TxFlowExchange(Exchange):
                     syms = list(self.specs) if isinstance(a.op, CancelAll) and a.op.symbol is None else [a.op.symbol]
                     self._unsettled.update({s: True for s in syms})
                 self.errors += 1
+                self._reconcile_soon = True               # settle it now, not at the next 60 s reconcile
+                if kind == "place":
+                    self._place_unknown.update({a.op.symbol: True for a in part})
                 log.warning("txflow %s outcome unknown (%s): reconcile will settle it", kind, detail)
                 r = OpResult(True, "unknown-outcome")
             elif res == "rate":
@@ -850,6 +889,7 @@ class TxFlowExchange(Exchange):
         """REST cross-check: equity and positions, ghost/orphan orders, and fills missed while the account
         WebSocket was down."""
         settling = {s for s, v in self._unsettled.items() if v}       # unknown before these reads started
+        settling_place = set(self._place_unknown)
         st = await self._info({"type": "clearinghouseState", "user": self.creds.account, "accountType": "perp"})
         if st:
             self._ingest_state(st)
@@ -894,6 +934,8 @@ class TxFlowExchange(Exchange):
                 self._drop(cid)
         for s in settling:
             self._unsettled.pop(s, None)                  # the venue's books and positions were read after it
+        for s in settling_place:
+            self._place_unknown.pop(s, None)
         if orphans:
             log.warning("orphan order(s) %s on TxFlow: cancelling", orphans)
             ops = [self._approve(Cancel(self.orders[c].symbol, c)) for c in orphans]
