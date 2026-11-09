@@ -1,0 +1,1711 @@
+{
+ "bot": "dn",
+ "run_folder": "C:\\Users\\JensonRadjawali\\Downloads\\lighter-bot\\logs\\dn-paper-xmr",
+ "window": {
+  "from": 1793030400.0,
+  "to": null,
+  "first": 1793086608.156,
+  "last": 1794224404.03
+ },
+ "time": {
+  "first": 1793086614.49,
+  "last": 1794224391.295,
+  "wall_h": 316.04911250001857,
+  "active_h": 269.00019305560323,
+  "gap_threshold_s": 120.0,
+  "n_gaps": 8,
+  "gap_total_h": 47.048919444415304,
+  "gaps": [
+   {
+    "start": 1793247425.961,
+    "len_s": 2732.2860000133514
+   },
+   {
+    "start": 1793329028.019,
+    "len_s": 16102.194000005722
+   },
+   {
+    "start": 1793710078.035,
+    "len_s": 142893.94799995422
+   },
+   {
+    "start": 1793951474.475,
+    "len_s": 270.5199999809265
+   },
+   {
+    "start": 1793972812.714,
+    "len_s": 133.40300011634827
+   },
+   {
+    "start": 1794037004.428,
+    "len_s": 2684.7000000476837
+   },
+   {
+    "start": 1794116852.236,
+    "len_s": 3613.103999853134
+   },
+   {
+    "start": 1794217452.359,
+    "len_s": 945.954999923706
+   }
+  ],
+  "stamp_source": "bot log status lines",
+  "process_starts": [
+   {
+    "t": 1793086608.156,
+    "config": "config.dn-xmr.yaml",
+    "mode": "paper"
+   },
+   {
+    "t": 1793087512.576,
+    "config": "config.dn-xmr.yaml",
+    "mode": "paper"
+   },
+   {
+    "t": 1793107657.381,
+    "config": "config.dn-xmr.yaml",
+    "mode": "paper"
+   },
+   {
+    "t": 1793250154.589,
+    "config": "config.dn-xmr.yaml",
+    "mode": "paper"
+   },
+   {
+    "t": 1793345125.755,
+    "config": "config.dn-xmr.yaml",
+    "mode": "paper"
+   },
+   {
+    "t": 1793951742.727,
+    "config": "config.dn-xmr.yaml",
+    "mode": "paper"
+   },
+   {
+    "t": 1793972943.967,
+    "config": "config.dn-xmr.yaml",
+    "mode": "paper"
+   },
+   {
+    "t": 1794218394.815,
+    "config": "config.dn-xmr.yaml",
+    "mode": "paper"
+   }
+  ],
+  "restarts": 7,
+  "supervisor_events": [
+   {
+    "t": 1793086606.0,
+    "text": "bot started, pid 111620: -m lbot.dn --config config.dn-xmr.yaml run --mode paper --hours 336.0"
+   },
+   {
+    "t": 1793087511.0,
+    "text": "bot started, pid 15888: -m lbot.dn --config config.dn-xmr.yaml run --mode paper --hours 336.0"
+   },
+   {
+    "t": 1793107655.0,
+    "text": "bot started, pid 93824: -m lbot.dn --config config.dn-xmr.yaml run --mode paper --hours 336.0"
+   },
+   {
+    "t": 1793250119.0,
+    "text": "bot exited (1)"
+   },
+   {
+    "t": 1793250149.0,
+    "text": "bot started, pid 128416: -m lbot.dn --config config.dn-xmr.yaml run --mode paper --hours 336.0"
+   },
+   {
+    "t": 1793345091.0,
+    "text": "bot exited (1)"
+   },
+   {
+    "t": 1793345121.0,
+    "text": "bot started, pid 95356: -m lbot.dn --config config.dn-xmr.yaml run --mode paper --hours 336.0"
+   },
+   {
+    "t": 1793951711.0,
+    "text": "bot exited (1)"
+   },
+   {
+    "t": 1793951741.0,
+    "text": "bot started, pid 51696: -m lbot.dn --config config.dn-xmr.yaml run --mode paper --hours 336.0"
+   },
+   {
+    "t": 1793972911.0,
+    "text": "bot exited (1)"
+   },
+   {
+    "t": 1793972941.0,
+    "text": "bot started, pid 29240: -m lbot.dn --config config.dn-xmr.yaml run --mode paper --hours 336.0"
+   },
+   {
+    "t": 1794218358.0,
+    "text": "bot exited (1)"
+   },
+   {
+    "t": 1794218389.0,
+    "text": "bot started, pid 92124: -m lbot.dn --config config.dn-xmr.yaml run --mode paper --hours 336.0"
+   }
+  ],
+  "fatal_lines": [
+   {
+    "t": 1793250104.222,
+    "text": "lbot.dn: FATAL: safety loop silent 2651 s: stopping so the supervisor restarts the bot"
+   },
+   {
+    "t": 1793345070.888,
+    "text": "lbot.dn: FATAL: safety loop silent 16035 s: stopping so the supervisor restarts the bot"
+   },
+   {
+    "t": 1793951704.887,
+    "text": "lbot.dn: FATAL: safety loop silent 223 s: stopping so the supervisor restarts the bot"
+   },
+   {
+    "t": 1793972901.615,
+    "text": "lbot.dn: FATAL: safety loop silent 87 s: stopping so the supervisor restarts the bot"
+   },
+   {
+    "t": 1794218339.016,
+    "text": "lbot.dn: FATAL: safety loop silent 882 s: stopping so the supervisor restarts the bot"
+   }
+  ],
+  "stall_events": [],
+  "n_stall_events": 0
+ },
+ "liveness": {
+  "venue_down": {
+   "txflow": 128,
+   "hedge": 167
+  },
+  "venue_up": {
+   "txflow": 123,
+   "hedge": 162
+  },
+  "down_seconds": {
+   "txflow": 976.0,
+   "hedge": 2041.2000000000014
+  },
+  "longest_down_s": 817.6,
+  "alerts": {
+   "found": false
+  },
+  "stop_flatten_journal": {
+   "leg_flatten": 2
+  },
+  "stop_flatten_log_lines": [
+   {
+    "t": 1793086926.221,
+    "text": "lbot.dn: LEGGING: XMR naked -0.420000 units ($250) for 0.0 s, 24.2 bps adverse: flattening the excess"
+   },
+   {
+    "t": 1793087227.98,
+    "text": "lbot.dn: LEGGING: XMR naked -0.410000 units ($245) for 0.0 s, 23.4 bps adverse: flattening the excess"
+   }
+  ],
+  "n_stop_flatten_log_lines": 2,
+  "log_lines_by_level": {
+   "INFO": 32201,
+   "WARNING": 1031,
+   "ERROR": 13,
+   "CRITICAL": 5
+  },
+  "collateral": {
+   "collateral_alert": 17,
+   "collateral_ok": 17
+  }
+ },
+ "trading": {
+  "orders": [
+   {
+    "leg": "hedge",
+    "side": "buy",
+    "tag": "hedge",
+    "result": "ok",
+    "n": 36
+   },
+   {
+    "leg": "txflow",
+    "side": "sell",
+    "tag": "entry",
+    "result": "ok",
+    "n": 36
+   }
+  ],
+  "fills": {
+   "hedge/buy/taker": {
+    "n": 36,
+    "usd": 7736.549752,
+    "fee": 0.0
+   },
+   "txflow/sell/taker": {
+    "n": 36,
+    "usd": 7722.8872,
+    "fee": 3.861443000000001
+   }
+  },
+  "fees_vs_schedule": [
+   {
+    "leg": "txflow",
+    "role": "taker",
+    "usd": 7722.8872,
+    "fee": 3.861443000000001,
+    "realised_bps": 4.999999223088485,
+    "schedule_bps": 5.0,
+    "ok": true
+   },
+   {
+    "leg": "hedge",
+    "role": "taker",
+    "usd": 7736.549752,
+    "fee": 0.0,
+    "realised_bps": 0.0,
+    "schedule_bps": 0.0,
+    "ok": true
+   }
+  ],
+  "fee_schedule_source": "venue tables via the config",
+  "vetoes": [
+   {
+    "leg": "txflow",
+    "reason": "guard:book-crossed",
+    "n": 1
+   },
+   {
+    "leg": "txflow",
+    "reason": "guard:spread-blowout",
+    "n": 94
+   }
+  ],
+  "hedge_orders": 36,
+  "unknown_kinds": {},
+  "unknown_examples": {},
+  "kind_counts": {
+   "start": 8,
+   "carry-seed": 8,
+   "plan": 8,
+   "ledger": 3232,
+   "order": 72,
+   "fill": 72,
+   "hedge": 36,
+   "hedged": 34,
+   "leg_flatten": 2,
+   "veto": 95,
+   "funding": 525,
+   "venue_down": 295,
+   "venue_up": 285,
+   "collateral_alert": 17,
+   "collateral_ok": 17,
+   "cancel_all": 5,
+   "epoch": 2,
+   "funding-skip": 6
+  },
+  "bad_lines": 0,
+  "max_inventory_usd": {
+   "txflow": 1003.8430999999999,
+   "hedge": 1005.4367699999999
+  },
+  "max_naked_usd_fills": 790.1823999999999,
+  "naked_seconds_fills": 18.314000129699707,
+  "naked_tol_usd": 10.0,
+  "max_naked_usd_log": 250.0,
+  "log_rows_naked_over_tol": 4
+ },
+ "runs": [
+  {
+   "run": 1,
+   "start": 1793086608.156,
+   "end": 1793087512.576,
+   "markets": [
+    "XMR"
+   ],
+   "fills": 6,
+   "epochs": [
+    {
+     "epoch": 1792972800.0,
+     "t": 1793087215.081,
+     "kind": "ledger",
+     "tx_volume": {
+      "reported": 499.1448,
+      "recomputed": 499.14480000000003,
+      "resid": -5.684341886080802e-14
+     },
+     "tx_fees": {
+      "reported": 0.2496,
+      "recomputed": 0.249573,
+      "resid": 2.6999999999999247e-05
+     },
+     "tx_fills": {
+      "reported": 2,
+      "recomputed": 2,
+      "resid": 0
+     },
+     "hl_volume": {
+      "reported": 499.1805,
+      "recomputed": 499.18049999999994,
+      "resid": 5.684341886080802e-14
+     },
+     "hl_fees": {
+      "reported": 0.0,
+      "recomputed": 0.0,
+      "resid": 0.0
+     },
+     "hl_fills": {
+      "reported": 2,
+      "recomputed": 2,
+      "resid": 0
+     },
+     "funding_tx": {
+      "reported": 0.0,
+      "recomputed": 0,
+      "resid": 0.0
+     },
+     "funding_hl": {
+      "reported": 0.0,
+      "recomputed": 0,
+      "resid": 0.0
+     }
+    }
+   ],
+   "equity_tie": {
+    "n": 1,
+    "max_resid": 0.0,
+    "mean_resid": 0.0,
+    "ledger_records": 3,
+    "last_reported_pnl": 0.0
+   },
+   "cash_mark_tie": {
+    "n": 29,
+    "max_resid": 0.00924047499995595,
+    "median_resid": 0.0003436350000447419,
+    "worst_t": 1793087067.416,
+    "rows_skipped": 1,
+    "rows_in_outage_windows": 0,
+    "multi_market": false,
+    "log_position_mismatches": 0,
+    "journal_pos_mismatches": 0
+   },
+   "realized": 0.0,
+   "fees": 0.37154,
+   "funding": 0.0,
+   "unrealized": 0.06154000000003634,
+   "gross_usd": 0.4330800000000363,
+   "worst_residual_usd": 0.00924047499995595,
+   "worst_residual": {
+    "abs": 2.6999999999999247e-05,
+    "what": "tx_fees",
+    "t": 1793087215.081
+   },
+   "reported_pnl_last": 0.0,
+   "costs": {
+    "tx_slip_bps_cfg": 40.0,
+    "hedge_slip_bps_cfg": 10.0,
+    "basis_tau_s": 3600.0,
+    "model_costs_bps": {
+     "tx_maker": 1.5,
+     "primary": 30,
+     "hedge_maker": null,
+     "hedge_taker": null,
+     "hedge_slip": 2.6,
+     "legging": 2.0,
+     "hedge_taker_share": 1.0
+    },
+    "funding_usd": 0.0,
+    "tx_notional": 743.0784,
+    "hedge_notional": 743.2473499999999,
+    "fees_usd": 0.37154,
+    "fees_bps": 5.0000107660241495,
+    "tx_slip_bps": 4.337194540390865,
+    "hedge_slip_bps": -0.012266940612083119,
+    "venue_gap_usd": 0.16894999999993957,
+    "venue_gap_bps": 2.2731328944521576,
+    "legging_booked_usd": 0.9566,
+    "legging_replay_b0_usd": 0.16894999999993957,
+    "legging_replay_ema_usd": 1.5436582578002902,
+    "ema_basis_mean_at_hedges_bps": 18.533592185654324,
+    "legging_replay_resid_usd": -0.5870582578002902,
+    "per_1000": {
+     "fees": 0.5000010766024151,
+     "venue_gap": 0.22736497252502505,
+     "ledger_legging": 1.2873473377775482,
+     "executed_fees_plus_venue_gap": 0.7273660491274401,
+     "booked_fees_plus_ledger_legging": 1.7873484143799632
+    },
+    "realised_one_way_bps_executed": 7.273660491274399,
+    "realised_one_way_bps_booked": 17.87348414379963,
+    "model_one_way_bps": 34.6,
+    "entry_markout": {
+     "60": {
+      "unrealized_usd": -1.2484600000000228,
+      "drift_usd": -1.0795100000000832,
+      "t": 1793087309.076,
+      "mark_tx": 596.6294880000002,
+      "mark_hl": 595.7658799999999
+     }
+    },
+    "mark_vs_executable": {
+     "n": 19,
+     "last_usd": 0.2304899999999759,
+     "max_abs_usd": 1.8695100000000469,
+     "max_t": 1793087248.347,
+     "max_signed_usd": -1.8695100000000469,
+     "mean_usd": -0.7581324210526601,
+     "pair_pnl_last_usd": -0.30999999999994543,
+     "pair_pnl_last_t": 1793087490.249,
+     "pnl_at_entry_basis_usd": -0.5404899999999395,
+     "mark_share_of_last_pnl_usd": 0.2304899999999759
+    }
+   },
+   "flags": []
+  },
+  {
+   "run": 2,
+   "start": 1793087512.576,
+   "end": 1793107657.381,
+   "markets": [
+    "XMR"
+   ],
+   "fills": 10,
+   "epochs": [
+    {
+     "epoch": 1792972800.0,
+     "t": 1793107332.206,
+     "kind": "ledger",
+     "tx_volume": {
+      "reported": 997.354,
+      "recomputed": 997.354,
+      "resid": 0.0
+     },
+     "tx_fees": {
+      "reported": 0.4987,
+      "recomputed": 0.498678,
+      "resid": 2.199999999996649e-05
+     },
+     "tx_fills": {
+      "reported": 5,
+      "recomputed": 5,
+      "resid": 0
+     },
+     "hl_volume": {
+      "reported": 998.7886,
+      "recomputed": 998.7885899999999,
+      "resid": 1.0000000088439265e-05
+     },
+     "hl_fees": {
+      "reported": 0.0,
+      "recomputed": 0.0,
+      "resid": 0.0
+     },
+     "hl_fills": {
+      "reported": 5,
+      "recomputed": 5,
+      "resid": 0
+     },
+     "funding_tx": {
+      "reported": 0.9488,
+      "recomputed": 0.94879,
+      "resid": 9.99999999995449e-06
+     },
+     "funding_hl": {
+      "reported": -0.0716,
+      "recomputed": -0.071623,
+      "resid": 2.3000000000009124e-05
+     }
+    }
+   ],
+   "equity_tie": {
+    "n": 2,
+    "max_resid": 0.0069000000000909445,
+    "mean_resid": 0.0034500000000454722,
+    "ledger_records": 67,
+    "last_reported_pnl": -1.8931
+   },
+   "cash_mark_tie": {
+    "n": 665,
+    "max_resid": 0.014366223959465288,
+    "median_resid": 0.0028430958502588055,
+    "worst_t": 1793099662.584,
+    "rows_skipped": 1,
+    "rows_in_outage_windows": 2,
+    "multi_market": false,
+    "log_position_mismatches": 0,
+    "journal_pos_mismatches": 0
+   },
+   "realized": 0.0,
+   "fees": 0.498678,
+   "funding": 0.8771669999999999,
+   "unrealized": -3.208488999999986,
+   "gross_usd": 4.584333999999986,
+   "worst_residual_usd": 0.014366223959465288,
+   "worst_residual": {
+    "abs": 2.3000000000009124e-05,
+    "what": "funding_hl",
+    "t": 1793107332.206
+   },
+   "reported_pnl_last": -1.8931,
+   "costs": {
+    "tx_slip_bps_cfg": 40.0,
+    "hedge_slip_bps_cfg": 10.0,
+    "basis_tau_s": 3600.0,
+    "model_costs_bps": {
+     "tx_maker": 1.5,
+     "primary": 30,
+     "hedge_maker": null,
+     "hedge_taker": null,
+     "hedge_slip": 2.6,
+     "legging": 2.0,
+     "hedge_taker_share": 1.0
+    },
+    "funding_usd": 0.8771669999999999,
+    "tx_notional": 997.354,
+    "hedge_notional": 998.7885899999999,
+    "fees_usd": 0.498678,
+    "fees_bps": 5.000010026530199,
+    "tx_slip_bps": 11.274215469727405,
+    "hedge_slip_bps": -0.015117281588851058,
+    "venue_gap_usd": 1.4345899999999268,
+    "venue_gap_bps": 14.36329984506458,
+    "legging_booked_usd": 2.8977,
+    "legging_replay_b0_usd": 1.4345899999999268,
+    "legging_replay_ema_usd": 2.916647948146072,
+    "ema_basis_mean_at_hedges_bps": 14.866026540745608,
+    "legging_replay_resid_usd": -0.018947948146072147,
+    "per_1000": {
+     "fees": 0.5000010026530198,
+     "venue_gap": 1.4383959958048262,
+     "ledger_legging": 2.90538765573708,
+     "executed_fees_plus_venue_gap": 1.938396998457846,
+     "booked_fees_plus_ledger_legging": 3.4053886583900996
+    },
+    "realised_one_way_bps_executed": 19.38396998457846,
+    "realised_one_way_bps_booked": 34.053886583901,
+    "model_one_way_bps": 34.6,
+    "entry_markout": {
+     "60": {
+      "unrealized_usd": -2.9213219999999183,
+      "drift_usd": -1.4867319999999915,
+      "t": 1793087968.029,
+      "mark_tx": 598.482228742515,
+      "mark_hl": 597.5919700598804
+     },
+     "300": {
+      "unrealized_usd": -1.4538939999999911,
+      "drift_usd": -0.01930400000006438,
+      "t": 1793088209.651,
+      "mark_tx": 598.2514209580838,
+      "mark_hl": 598.2398616766468
+     },
+     "1800": {
+      "unrealized_usd": -2.5138940000000503,
+      "drift_usd": -1.0793040000001235,
+      "t": 1793089717.734,
+      "mark_tx": 596.6586065868263,
+      "mark_hl": 596.0123167664672
+     }
+    },
+    "mark_vs_executable": {
+     "n": 655,
+     "last_usd": -1.7738990000000592,
+     "max_abs_usd": 4.3893040000000685,
+     "max_t": 1793090229.465,
+     "max_signed_usd": -4.3893040000000685,
+     "mean_usd": -0.9369726890798844,
+     "pair_pnl_last_usd": -2.8299999999999272,
+     "pair_pnl_last_t": 1793107618.164,
+     "pnl_at_entry_basis_usd": -1.0561009999999267,
+     "mark_share_of_last_pnl_usd": -1.7738990000000592
+    }
+   },
+   "flags": []
+  },
+  {
+   "run": 3,
+   "start": 1793107657.381,
+   "end": 1793250154.589,
+   "markets": [
+    "XMR"
+   ],
+   "fills": 10,
+   "epochs": [
+    {
+     "epoch": 1792972800.0,
+     "t": 1793247277.343,
+     "kind": "ledger",
+     "tx_volume": {
+      "reported": 996.8622,
+      "recomputed": 996.8622,
+      "resid": 0.0
+     },
+     "tx_fees": {
+      "reported": 0.4984,
+      "recomputed": 0.498431,
+      "resid": -3.100000000000325e-05
+     },
+     "tx_fills": {
+      "reported": 5,
+      "recomputed": 5,
+      "resid": 0
+     },
+     "hl_volume": {
+      "reported": 997.0419,
+      "recomputed": 997.0419099999999,
+      "resid": -9.99999986106559e-06
+     },
+     "hl_fees": {
+      "reported": 0.0,
+      "recomputed": 0.0,
+      "resid": 0.0
+     },
+     "hl_fills": {
+      "reported": 5,
+      "recomputed": 5,
+      "resid": 0
+     },
+     "funding_tx": {
+      "reported": 6.3187,
+      "recomputed": 6.318736,
+      "resid": -3.6000000000591115e-05
+     },
+     "funding_hl": {
+      "reported": -1.4317,
+      "recomputed": -1.431708,
+      "resid": 8.000000000008e-06
+     }
+    }
+   ],
+   "equity_tie": {
+    "n": 9,
+    "max_resid": 0.008200000000127439,
+    "mean_resid": 0.0024555555555697303,
+    "ledger_records": 466,
+    "last_reported_pnl": 2.9201
+   },
+   "cash_mark_tie": {
+    "n": 4600,
+    "max_resid": 0.014471418680359418,
+    "median_resid": 0.0034178822401463543,
+    "worst_t": 1793207745.242,
+    "rows_skipped": 1,
+    "rows_in_outage_windows": 36,
+    "multi_market": false,
+    "log_position_mismatches": 0,
+    "journal_pos_mismatches": 0
+   },
+   "realized": 0.0,
+   "fees": 0.498431,
+   "funding": 4.887028,
+   "unrealized": 1.0514029999999366,
+   "gross_usd": 6.436861999999937,
+   "worst_residual_usd": 0.014471418680359418,
+   "worst_residual": {
+    "abs": 3.6000000000591115e-05,
+    "what": "funding_tx",
+    "t": 1793247277.343
+   },
+   "reported_pnl_last": 2.9201,
+   "costs": {
+    "tx_slip_bps_cfg": 40.0,
+    "hedge_slip_bps_cfg": 10.0,
+    "basis_tau_s": 3600.0,
+    "model_costs_bps": {
+     "tx_maker": 1.5,
+     "primary": 30,
+     "hedge_maker": null,
+     "hedge_taker": null,
+     "hedge_slip": 2.6,
+     "legging": 2.0,
+     "hedge_taker_share": 1.0
+    },
+    "funding_usd": 4.887028,
+    "tx_notional": 996.8622,
+    "hedge_notional": 997.0419099999999,
+    "fees_usd": 0.498431,
+    "fees_bps": 4.999998996852323,
+    "tx_slip_bps": -5.49306836066332,
+    "hedge_slip_bps": -2.4608295335489383,
+    "venue_gap_usd": 0.1797099999999136,
+    "venue_gap_bps": 1.8024317553503206,
+    "legging_booked_usd": 0.9136,
+    "legging_replay_b0_usd": 0.1797099999999136,
+    "legging_replay_ema_usd": 0.9194926218568411,
+    "ema_basis_mean_at_hedges_bps": 7.433331239783317,
+    "legging_replay_resid_usd": -0.00589262185684114,
+    "per_1000": {
+     "fees": 0.4999998996852323,
+     "venue_gap": 0.1802756689940832,
+     "ledger_legging": 0.9164757175063915,
+     "executed_fees_plus_venue_gap": 0.6802755686793155,
+     "booked_fees_plus_ledger_legging": 1.4164756171916237
+    },
+    "realised_one_way_bps_executed": 6.802755686793156,
+    "realised_one_way_bps_booked": 14.16475617191624,
+    "model_one_way_bps": 34.6,
+    "entry_markout": {
+     "60": {
+      "unrealized_usd": 1.1084309999998823,
+      "drift_usd": 1.288140999999796,
+      "t": 1793108113.206,
+      "mark_tx": 593.936767261905,
+      "mark_hl": 594.703517857143
+     },
+     "300": {
+      "unrealized_usd": -0.05156900000008591,
+      "drift_usd": 0.12814099999982767,
+      "t": 1793108324.114,
+      "mark_tx": 595.5201005952383,
+      "mark_hl": 595.5963750000001
+     },
+     "1800": {
+      "unrealized_usd": -1.3741939999999886,
+      "drift_usd": -1.194484000000075,
+      "t": 1793109861.874,
+      "mark_tx": 592.2787821428573,
+      "mark_hl": 591.5677797619048
+     }
+    },
+    "mark_vs_executable": {
+     "n": 4590,
+     "last_usd": 1.2311129999998502,
+     "max_abs_usd": 11.03792500000006,
+     "max_t": 1793224990.209,
+     "max_signed_usd": -11.03792500000006,
+     "mean_usd": -0.48881191587830175,
+     "pair_pnl_last_usd": 5.440000000000055,
+     "pair_pnl_last_t": 1793247335.352,
+     "pnl_at_entry_basis_usd": 4.208887000000086,
+     "mark_share_of_last_pnl_usd": 1.2311129999998502
+    }
+   },
+   "flags": [
+    "MARK run 3: unrealised sits $-11.04 away from what the prices paid imply at 2026-10-29 06:03:10 (mark-to-mid is not an executable value; threshold $10.35)"
+   ]
+  },
+  {
+   "run": 4,
+   "start": 1793250154.589,
+   "end": 1793345125.755,
+   "markets": [
+    "XMR"
+   ],
+   "fills": 8,
+   "epochs": [
+    {
+     "epoch": 1792972800.0,
+     "t": 1793328821.649,
+     "kind": "ledger",
+     "tx_volume": {
+      "reported": 987.966,
+      "recomputed": 987.9659999999999,
+      "resid": 1.1368683772161603e-13
+     },
+     "tx_fees": {
+      "reported": 0.494,
+      "recomputed": 0.493982,
+      "resid": 1.8000000000018e-05
+     },
+     "tx_fills": {
+      "reported": 4,
+      "recomputed": 4,
+      "resid": 0
+     },
+     "hl_volume": {
+      "reported": 991.5352,
+      "recomputed": 991.53516,
+      "resid": 4.0000000012696546e-05
+     },
+     "hl_fees": {
+      "reported": 0.0,
+      "recomputed": 0.0,
+      "resid": 0.0
+     },
+     "hl_fills": {
+      "reported": 4,
+      "recomputed": 4,
+      "resid": 0
+     },
+     "funding_tx": {
+      "reported": 1.9624,
+      "recomputed": 1.962383,
+      "resid": 1.6999999999933735e-05
+     },
+     "funding_hl": {
+      "reported": -1.4506,
+      "recomputed": -1.45063,
+      "resid": 3.0000000000196536e-05
+     }
+    }
+   ],
+   "equity_tie": {
+    "n": 5,
+    "max_resid": 0.006399999999854522,
+    "mean_resid": 0.0031999999999582584,
+    "ledger_records": 263,
+    "last_reported_pnl": -1.7532
+   },
+   "cash_mark_tie": {
+    "n": 2579,
+    "max_resid": 0.013913121600271552,
+    "median_resid": 0.0033764465998774537,
+    "worst_t": 1793303690.845,
+    "rows_skipped": 0,
+    "rows_in_outage_windows": 38,
+    "multi_market": false,
+    "log_position_mismatches": 0,
+    "journal_pos_mismatches": 0
+   },
+   "realized": 0.0,
+   "fees": 0.493982,
+   "funding": 0.5117529999999995,
+   "unrealized": -1.6977709999999888,
+   "gross_usd": 2.7035059999999884,
+   "worst_residual_usd": 0.013913121600271552,
+   "worst_residual": {
+    "abs": 3.0000000000196536e-05,
+    "what": "funding_hl",
+    "t": 1793328821.649
+   },
+   "reported_pnl_last": -1.7532,
+   "costs": {
+    "tx_slip_bps_cfg": 40.0,
+    "hedge_slip_bps_cfg": 10.0,
+    "basis_tau_s": 3600.0,
+    "model_costs_bps": {
+     "tx_maker": 1.5,
+     "primary": 30,
+     "hedge_maker": null,
+     "hedge_taker": null,
+     "hedge_slip": 2.6,
+     "legging": 2.0,
+     "hedge_taker_share": 1.0
+    },
+    "funding_usd": 0.5117529999999995,
+    "tx_notional": 987.9659999999999,
+    "hedge_notional": 991.53516,
+    "fees_usd": 0.493982,
+    "fees_bps": 4.999989878194189,
+    "tx_slip_bps": 0.03926756670409728,
+    "hedge_slip_bps": -0.13626221373852074,
+    "venue_gap_usd": 3.56916000000002,
+    "venue_gap_bps": 35.996302945021334,
+    "legging_booked_usd": 3.6508,
+    "legging_replay_b0_usd": 3.56916000000002,
+    "legging_replay_ema_usd": 3.6612088039823427,
+    "ema_basis_mean_at_hedges_bps": 0.9317846419730409,
+    "legging_replay_resid_usd": -0.010408803982342896,
+    "per_1000": {
+     "fees": 0.49999898781941887,
+     "venue_gap": 3.6126344428857067,
+     "ledger_legging": 3.695268865527761,
+     "executed_fees_plus_venue_gap": 4.112633430705126,
+     "booked_fees_plus_ledger_legging": 4.19526785334718
+    },
+    "realised_one_way_bps_executed": 41.12633430705126,
+    "realised_one_way_bps_booked": 41.95267853347181,
+    "model_one_way_bps": 34.6,
+    "entry_markout": {
+     "60": {
+      "unrealized_usd": -1.8260179999999764,
+      "drift_usd": 1.7431420000000433,
+      "t": 1793250579.954,
+      "mark_tx": 589.1262011904762,
+      "mark_hl": 590.1637857142857
+     },
+     "300": {
+      "unrealized_usd": -3.606018000000063,
+      "drift_usd": -0.036858000000043134,
+      "t": 1793250790.902,
+      "mark_tx": 590.6916773809523,
+      "mark_hl": 590.669738095238
+     },
+     "1800": {
+      "unrealized_usd": -2.356018000000063,
+      "drift_usd": 1.2131419999999569,
+      "t": 1793252297.085,
+      "mark_tx": 591.1262011904762,
+      "mark_hl": 591.8483095238095
+     }
+    },
+    "mark_vs_executable": {
+     "n": 2568,
+     "last_usd": 1.8713890000000308,
+     "max_abs_usd": 33.705903999999926,
+     "max_t": 1793306824.014,
+     "max_signed_usd": 33.705903999999926,
+     "mean_usd": 0.8006157196261334,
+     "pair_pnl_last_usd": -1.6799999999998363,
+     "pair_pnl_last_t": 1793329028.019,
+     "pnl_at_entry_basis_usd": -3.55138900000002,
+     "mark_share_of_last_pnl_usd": 1.8713890000000308
+    }
+   },
+   "flags": [
+    "MARK run 4: unrealised sits $+33.71 away from what the prices paid imply at 2026-10-30 04:47:04 (mark-to-mid is not an executable value; threshold $10.26)"
+   ]
+  },
+  {
+   "run": 5,
+   "start": 1793345125.755,
+   "end": 1793951742.727,
+   "markets": [
+    "XMR"
+   ],
+   "fills": 8,
+   "epochs": [
+    {
+     "epoch": 1792972800.0,
+     "t": 1793577600.135,
+     "kind": "epoch",
+     "tx_volume": {
+      "reported": 990.9403,
+      "recomputed": 990.9403,
+      "resid": 0.0
+     },
+     "tx_fees": {
+      "reported": 0.4955,
+      "recomputed": 0.49546900000000005,
+      "resid": 3.0999999999947736e-05
+     },
+     "tx_fills": {
+      "reported": 4,
+      "recomputed": 4,
+      "resid": 0
+     },
+     "hl_volume": {
+      "reported": 992.5733,
+      "recomputed": 992.5733,
+      "resid": 0.0
+     },
+     "hl_fees": {
+      "reported": 0.0,
+      "recomputed": 0.0,
+      "resid": 0.0
+     },
+     "hl_fills": {
+      "reported": 4,
+      "recomputed": 4,
+      "resid": 0
+     },
+     "funding_tx": {
+      "reported": 7.3228,
+      "recomputed": 7.340175,
+      "resid": -0.017375000000000362
+     },
+     "funding_hl": {
+      "reported": -1.5131,
+      "recomputed": -1.513135,
+      "resid": 3.500000000000725e-05
+     }
+    },
+    {
+     "epoch": 1793577600.0,
+     "t": 1793951458.816,
+     "kind": "ledger",
+     "tx_volume": {
+      "reported": 0.0,
+      "recomputed": 0,
+      "resid": 0.0
+     },
+     "tx_fees": {
+      "reported": 0.0,
+      "recomputed": 0,
+      "resid": 0.0
+     },
+     "tx_fills": {
+      "reported": 0,
+      "recomputed": 0,
+      "resid": 0
+     },
+     "hl_volume": {
+      "reported": 0.0,
+      "recomputed": 0,
+      "resid": 0.0
+     },
+     "hl_fees": {
+      "reported": 0.0,
+      "recomputed": 0,
+      "resid": 0.0
+     },
+     "hl_fills": {
+      "reported": 0,
+      "recomputed": 0,
+      "resid": 0
+     },
+     "funding_tx": {
+      "reported": 8.4753,
+      "recomputed": 8.475338,
+      "resid": -3.799999999998249e-05
+     },
+     "funding_hl": {
+      "reported": -2.3191,
+      "recomputed": -2.319118,
+      "resid": 1.7999999999851468e-05
+     }
+    }
+   ],
+   "equity_tie": {
+    "n": 32,
+    "max_resid": 0.0069000000000414285,
+    "mean_resid": 0.0037249999999797293,
+    "ledger_records": 1546,
+    "last_reported_pnl": 4.7901
+   },
+   "cash_mark_tie": {
+    "n": 15174,
+    "max_resid": 0.02280416882023019,
+    "median_resid": 0.003591507280152655,
+    "worst_t": 1793624400.323,
+    "rows_skipped": 0,
+    "rows_in_outage_windows": 171,
+    "multi_market": false,
+    "log_position_mismatches": 0,
+    "journal_pos_mismatches": 0
+   },
+   "realized": 0.0,
+   "fees": 0.49546900000000005,
+   "funding": 11.965881999999997,
+   "unrealized": -1.270413000000076,
+   "gross_usd": 13.731764000000073,
+   "worst_residual_usd": 0.02280416882023019,
+   "worst_residual": {
+    "abs": 0.017375000000000362,
+    "what": "funding_tx",
+    "t": 1793577600.135
+   },
+   "reported_pnl_last": 4.7901,
+   "costs": {
+    "tx_slip_bps_cfg": 40.0,
+    "hedge_slip_bps_cfg": 10.0,
+    "basis_tau_s": 3600.0,
+    "model_costs_bps": {
+     "tx_maker": 1.5,
+     "primary": 30,
+     "hedge_maker": null,
+     "hedge_taker": null,
+     "hedge_slip": 2.6,
+     "legging": 2.0,
+     "hedge_taker_share": 1.0
+    },
+    "funding_usd": 11.965881999999997,
+    "tx_notional": 990.9403,
+    "hedge_notional": 992.5733,
+    "fees_usd": 0.49546900000000005,
+    "fees_bps": 4.999988394860922,
+    "tx_slip_bps": 0.23770151390377037,
+    "hedge_slip_bps": -0.03368327099428512,
+    "venue_gap_usd": 1.6329999999999676,
+    "venue_gap_bps": 16.452185445648876,
+    "legging_booked_usd": 4.654,
+    "legging_replay_b0_usd": 1.6329999999999676,
+    "legging_replay_ema_usd": 4.403338631461847,
+    "ema_basis_mean_at_hedges_bps": 28.03504274558592,
+    "legging_replay_resid_usd": 0.2506613685381529,
+    "per_1000": {
+     "fees": 0.4999988394860922,
+     "venue_gap": 1.6479297491483267,
+     "ledger_legging": 4.6965493279463955,
+     "executed_fees_plus_venue_gap": 2.147928588634419,
+     "booked_fees_plus_ledger_legging": 5.196548167432487
+    },
+    "realised_one_way_bps_executed": 21.47928588634419,
+    "realised_one_way_bps_booked": 51.965481674324884,
+    "model_one_way_bps": 34.6,
+    "entry_markout": {
+     "60": {
+      "unrealized_usd": -1.3745310000000472,
+      "drift_usd": 0.25846899999992035,
+      "t": 1793345546.603,
+      "mark_tx": 591.0385898809524,
+      "mark_hl": 591.1924404761905
+     },
+     "300": {
+      "unrealized_usd": -2.814530999999988,
+      "drift_usd": -1.1815310000000205,
+      "t": 1793345787.864,
+      "mark_tx": 589.8540660714286,
+      "mark_hl": 589.1507738095239
+     },
+     "1800": {
+      "unrealized_usd": -0.6784870000000183,
+      "drift_usd": 0.9545129999999493,
+      "t": 1793347266.868,
+      "mark_tx": 585.7477244047619,
+      "mark_hl": 586.315886904762
+     }
+    },
+    "mark_vs_executable": {
+     "n": 15167,
+     "last_usd": 0.36258699999989163,
+     "max_abs_usd": 15.169836999999958,
+     "max_t": 1793373034.508,
+     "max_signed_usd": 15.169836999999958,
+     "mean_usd": 0.9758588869254907,
+     "pair_pnl_last_usd": 10.199999999999818,
+     "pair_pnl_last_t": 1793951474.475,
+     "pnl_at_entry_basis_usd": 9.83741300000003,
+     "mark_share_of_last_pnl_usd": 0.36258699999989163
+    }
+   },
+   "flags": [
+    "COST run 5: ledger legging +4.65 vs venue gap actually paid +1.63 ($+3.05 per $1,000 of entry)",
+    "MARK run 5: unrealised sits $+15.17 away from what the prices paid imply at 2026-10-30 23:10:34 (mark-to-mid is not an executable value; threshold $10.29)"
+   ]
+  },
+  {
+   "run": 6,
+   "start": 1793951742.727,
+   "end": 1793972943.967,
+   "markets": [
+    "XMR"
+   ],
+   "fills": 10,
+   "epochs": [
+    {
+     "epoch": 1793577600.0,
+     "t": 1793972762.757,
+     "kind": "ledger",
+     "tx_volume": {
+      "reported": 999.5762,
+      "recomputed": 999.5762000000001,
+      "resid": -1.1368683772161603e-13
+     },
+     "tx_fees": {
+      "reported": 0.4998,
+      "recomputed": 0.499788,
+      "resid": 1.2000000000012001e-05
+     },
+     "tx_fills": {
+      "reported": 5,
+      "recomputed": 5,
+      "resid": 0
+     },
+     "hl_volume": {
+      "reported": 1001.0305,
+      "recomputed": 1001.030548,
+      "resid": -4.799999999249849e-05
+     },
+     "hl_fees": {
+      "reported": 0.0,
+      "recomputed": 0.0,
+      "resid": 0.0
+     },
+     "hl_fills": {
+      "reported": 5,
+      "recomputed": 5,
+      "resid": 0
+     },
+     "funding_tx": {
+      "reported": 0.277,
+      "recomputed": 0.277017,
+      "resid": -1.6999999999989246e-05
+     },
+     "funding_hl": {
+      "reported": -0.0602,
+      "recomputed": -0.060198,
+      "resid": -1.9999999999950613e-06
+     }
+    }
+   ],
+   "equity_tie": {
+    "n": 2,
+    "max_resid": 0.0012000000000818023,
+    "mean_resid": 0.0006000000000409011,
+    "ledger_records": 71,
+    "last_reported_pnl": -1.5912
+   },
+   "cash_mark_tie": {
+    "n": 687,
+    "max_resid": 0.014660535400114442,
+    "median_resid": 0.0036990738998929377,
+    "worst_t": 1793968205.197,
+    "rows_skipped": 0,
+    "rows_in_outage_windows": 9,
+    "multi_market": false,
+    "log_position_mismatches": 0,
+    "journal_pos_mismatches": 0
+   },
+   "realized": 0.0,
+   "fees": 0.49978800000000007,
+   "funding": 0.216819,
+   "unrealized": 11.042968999999971,
+   "gross_usd": 11.75957599999997,
+   "worst_residual_usd": 0.014660535400114442,
+   "worst_residual": {
+    "abs": 1.6999999999989246e-05,
+    "what": "funding_tx",
+    "t": 1793972762.757
+   },
+   "reported_pnl_last": -1.5912,
+   "costs": {
+    "tx_slip_bps_cfg": 40.0,
+    "hedge_slip_bps_cfg": 10.0,
+    "basis_tau_s": 3600.0,
+    "model_costs_bps": {
+     "tx_maker": 1.5,
+     "primary": 30,
+     "hedge_maker": null,
+     "hedge_taker": null,
+     "hedge_slip": 2.6,
+     "legging": 2.0,
+     "hedge_taker_share": 1.0
+    },
+    "funding_usd": 0.216819,
+    "tx_notional": 999.5762000000001,
+    "hedge_notional": 1001.030548,
+    "fees_usd": 0.499788,
+    "fees_bps": 4.99999899957602,
+    "tx_slip_bps": 4.727192055456455,
+    "hedge_slip_bps": 0.6362746310508712,
+    "venue_gap_usd": 1.4543479999998998,
+    "venue_gap_bps": 14.528507675471058,
+    "legging_booked_usd": -0.5382,
+    "legging_replay_b0_usd": 1.4543479999998998,
+    "legging_replay_ema_usd": -0.5682929575564686,
+    "ema_basis_mean_at_hedges_bps": -20.165601545019026,
+    "legging_replay_resid_usd": 0.03009295755646857,
+    "per_1000": {
+     "fees": 0.49999989995760197,
+     "venue_gap": 1.4549646140033141,
+     "ledger_legging": -0.5384281858651696,
+     "executed_fees_plus_venue_gap": 1.9549645139609162,
+     "booked_fees_plus_ledger_legging": -0.038428285907567625
+    },
+    "realised_one_way_bps_executed": 19.549645139609165,
+    "realised_one_way_bps_booked": -0.3842828590756763,
+    "model_one_way_bps": 34.6,
+    "entry_markout": {
+     "60": {
+      "unrealized_usd": -0.7802120000000059,
+      "drift_usd": 0.6741359999998939,
+      "t": 1793952410.75,
+      "mark_tx": 617.633587654321,
+      "mark_hl": 618.0497209876544
+     },
+     "300": {
+      "unrealized_usd": 9.999787999999967,
+      "drift_usd": 11.454135999999867,
+      "t": 1793952653.346,
+      "mark_tx": 611.8743283950618,
+      "mark_hl": 618.9447827160494
+     },
+     "1800": {
+      "unrealized_usd": -1.510212000000024,
+      "drift_usd": -0.05586400000012426,
+      "t": 1793954166.437,
+      "mark_tx": 616.8619827160494,
+      "mark_hl": 616.8274987654321
+     }
+    },
+    "mark_vs_executable": {
+     "n": 668,
+     "last_usd": 12.497316999999871,
+     "max_abs_usd": 13.075535999999861,
+     "max_t": 1793967933.079,
+     "max_signed_usd": 13.075535999999861,
+     "mean_usd": 6.26886763826039,
+     "pair_pnl_last_usd": 10.759999999999991,
+     "pair_pnl_last_t": 1793972812.714,
+     "pnl_at_entry_basis_usd": -1.7373169999998996,
+     "mark_share_of_last_pnl_usd": 12.497316999999871
+    }
+   },
+   "flags": [
+    "MARK run 6: unrealised sits $+13.08 away from what the prices paid imply at 2026-11-06 20:25:33 (mark-to-mid is not an executable value; threshold $10.38)"
+   ]
+  },
+  {
+   "run": 7,
+   "start": 1793972943.967,
+   "end": 1794218394.815,
+   "markets": [
+    "XMR"
+   ],
+   "fills": 10,
+   "epochs": [
+    {
+     "epoch": 1793577600.0,
+     "t": 1794182400.037,
+     "kind": "epoch",
+     "tx_volume": {
+      "reported": 1001.8402,
+      "recomputed": 1001.8402000000001,
+      "resid": -1.1368683772161603e-13
+     },
+     "tx_fees": {
+      "reported": 0.5009,
+      "recomputed": 0.50092,
+      "resid": -2.0000000000020002e-05
+     },
+     "tx_fills": {
+      "reported": 5,
+      "recomputed": 5,
+      "resid": 0
+     },
+     "hl_volume": {
+      "reported": 1004.8518,
+      "recomputed": 1004.85176,
+      "resid": 4.0000000012696546e-05
+     },
+     "hl_fees": {
+      "reported": 0.0,
+      "recomputed": 0.0,
+      "resid": 0.0
+     },
+     "hl_fills": {
+      "reported": 5,
+      "recomputed": 5,
+      "resid": 0
+     },
+     "funding_tx": {
+      "reported": 5.5301,
+      "recomputed": 5.537989,
+      "resid": -0.00788899999999959
+     },
+     "funding_hl": {
+      "reported": -1.3304,
+      "recomputed": -1.342071,
+      "resid": 0.011670999999999987
+     }
+    },
+    {
+     "epoch": 1794182400.0,
+     "t": 1794217452.36,
+     "kind": "ledger",
+     "tx_volume": {
+      "reported": 0.0,
+      "recomputed": 0,
+      "resid": 0.0
+     },
+     "tx_fees": {
+      "reported": 0.0,
+      "recomputed": 0,
+      "resid": 0.0
+     },
+     "tx_fills": {
+      "reported": 0,
+      "recomputed": 0,
+      "resid": 0
+     },
+     "hl_volume": {
+      "reported": 0.0,
+      "recomputed": 0,
+      "resid": 0.0
+     },
+     "hl_fees": {
+      "reported": 0.0,
+      "recomputed": 0,
+      "resid": 0.0
+     },
+     "hl_fills": {
+      "reported": 0,
+      "recomputed": 0,
+      "resid": 0
+     },
+     "funding_tx": {
+      "reported": 0.5037,
+      "recomputed": 0.503686,
+      "resid": 1.4000000000069512e-05
+     },
+     "funding_hl": {
+      "reported": -0.2431,
+      "recomputed": -0.243054,
+      "resid": -4.600000000001825e-05
+     }
+    }
+   ],
+   "equity_tie": {
+    "n": 15,
+    "max_resid": 0.008000000000063068,
+    "mean_resid": 0.003326666666704183,
+    "ledger_records": 797,
+    "last_reported_pnl": 7.6621
+   },
+   "cash_mark_tie": {
+    "n": 7505,
+    "max_resid": 0.03281374159999359,
+    "median_resid": 0.003399543939915475,
+    "worst_t": 1794067200.366,
+    "rows_skipped": 0,
+    "rows_in_outage_windows": 372,
+    "multi_market": false,
+    "log_position_mismatches": 0,
+    "journal_pos_mismatches": 0
+   },
+   "realized": 0.0,
+   "fees": 0.50092,
+   "funding": 4.460307000000002,
+   "unrealized": 8.82061299999998,
+   "gross_usd": 13.781839999999981,
+   "worst_residual_usd": 0.03281374159999359,
+   "worst_residual": {
+    "abs": 0.011670999999999987,
+    "what": "funding_hl",
+    "t": 1794182400.037
+   },
+   "reported_pnl_last": 7.6621,
+   "costs": {
+    "tx_slip_bps_cfg": 40.0,
+    "hedge_slip_bps_cfg": 10.0,
+    "basis_tau_s": 3600.0,
+    "model_costs_bps": {
+     "tx_maker": 1.5,
+     "primary": 30,
+     "hedge_maker": null,
+     "hedge_taker": null,
+     "hedge_slip": 2.6,
+     "legging": 2.0,
+     "hedge_taker_share": 1.0
+    },
+    "funding_usd": 4.460307000000002,
+    "tx_notional": 1001.8402000000001,
+    "hedge_notional": 1004.85176,
+    "fees_usd": 0.50092,
+    "fees_bps": 4.9999990018368194,
+    "tx_slip_bps": 3.1425552981935443,
+    "hedge_slip_bps": 1.2735118978891704,
+    "venue_gap_usd": 3.011559999999947,
+    "venue_gap_bps": 29.97019182212456,
+    "legging_booked_usd": -8.6027,
+    "legging_replay_b0_usd": 3.011559999999947,
+    "legging_replay_ema_usd": -8.645700581863611,
+    "ema_basis_mean_at_hedges_bps": -114.84194167361629,
+    "legging_replay_resid_usd": 0.043000581863610776,
+    "per_1000": {
+     "fees": 0.49999990018368196,
+     "venue_gap": 3.006028306709939,
+     "ledger_legging": -8.586898389583489,
+     "executed_fees_plus_venue_gap": 3.5060282068936206,
+     "booked_fees_plus_ledger_legging": -8.086898489399806
+    },
+    "realised_one_way_bps_executed": 35.06028206893621,
+    "realised_one_way_bps_booked": -80.86898489399806,
+    "model_one_way_bps": 34.6,
+    "entry_markout": {
+     "60": {
+      "unrealized_usd": -2.0390800000001263,
+      "drift_usd": 0.9724799999998206,
+      "t": 1793977759.361,
+      "mark_tx": 619.6230123456791,
+      "mark_hl": 620.2233086419753
+     },
+     "300": {
+      "unrealized_usd": 7.380919999999946,
+      "drift_usd": 10.392479999999892,
+      "t": 1793978002.133,
+      "mark_tx": 614.4007901234568,
+      "mark_hl": 620.815901234568
+     },
+     "1800": {
+      "unrealized_usd": 8.890919999999937,
+      "drift_usd": 11.902479999999883,
+      "t": 1793979485.756,
+      "mark_tx": 616.406962962963,
+      "mark_hl": 623.7541728395062
+     }
+    },
+    "mark_vs_executable": {
+     "n": 7356,
+     "last_usd": 11.832172999999926,
+     "max_abs_usd": 31.46293200000011,
+     "max_t": 1794108103.385,
+     "max_signed_usd": -31.46293200000011,
+     "mean_usd": 3.2151672076778524,
+     "pair_pnl_last_usd": 12.7800000000002,
+     "pair_pnl_last_t": 1794217452.359,
+     "pnl_at_entry_basis_usd": 0.9478270000000553,
+     "mark_share_of_last_pnl_usd": 11.832172999999926
+    }
+   },
+   "flags": [
+    "COST run 7: ledger legging -8.60 vs venue gap actually paid +3.01 ($-11.59 per $1,000 of entry)",
+    "MARK run 7: unrealised sits $-31.46 away from what the prices paid imply at 2026-11-08 11:21:43 (mark-to-mid is not an executable value; threshold $10.40)"
+   ]
+  },
+  {
+   "run": 8,
+   "start": 1794218394.815,
+   "end": null,
+   "markets": [
+    "XMR"
+   ],
+   "fills": 10,
+   "epochs": [
+    {
+     "epoch": 1794182400.0,
+     "t": 1794224404.03,
+     "kind": "ledger",
+     "tx_volume": {
+      "reported": 1005.2699,
+      "recomputed": 1005.2699,
+      "resid": 0.0
+     },
+     "tx_fees": {
+      "reported": 0.5026,
+      "recomputed": 0.5026349999999999,
+      "resid": -3.4999999999896225e-05
+     },
+     "tx_fills": {
+      "reported": 5,
+      "recomputed": 5,
+      "resid": 0
+     },
+     "hl_volume": {
+      "reported": 1007.4811,
+      "recomputed": 1007.481134,
+      "resid": -3.400000002784509e-05
+     },
+     "hl_fees": {
+      "reported": 0.0,
+      "recomputed": 0.0,
+      "resid": 0.0
+     },
+     "hl_fills": {
+      "reported": 5,
+      "recomputed": 5,
+      "resid": 0
+     },
+     "funding_tx": {
+      "reported": 0.01,
+      "recomputed": 0.010032,
+      "resid": -3.199999999999904e-05
+     },
+     "funding_hl": {
+      "reported": -0.0121,
+      "recomputed": -0.012114,
+      "resid": 1.4000000000000123e-05
+     }
+    }
+   ],
+   "equity_tie": {
+    "n": 2,
+    "max_resid": 0.000100000000054834,
+    "mean_resid": 5.0000000027417e-05,
+    "ledger_records": 21,
+    "last_reported_pnl": 9.3101
+   },
+   "cash_mark_tie": {
+    "n": 199,
+    "max_resid": 0.011699899980131932,
+    "median_resid": 0.002501742720224911,
+    "worst_t": 1794221094.135,
+    "rows_skipped": 0,
+    "rows_in_outage_windows": 0,
+    "multi_market": false,
+    "log_position_mismatches": 0,
+    "journal_pos_mismatches": 0
+   },
+   "realized": 0.0,
+   "fees": 0.502635,
+   "funding": -0.0020820000000000005,
+   "unrealized": 8.694716999999969,
+   "gross_usd": 9.199433999999968,
+   "worst_residual_usd": 0.011699899980131932,
+   "worst_residual": {
+    "abs": 3.4999999999896225e-05,
+    "what": "tx_fees",
+    "t": 1794224404.03
+   },
+   "reported_pnl_last": 9.3101,
+   "costs": {
+    "tx_slip_bps_cfg": 40.0,
+    "hedge_slip_bps_cfg": 10.0,
+    "basis_tau_s": 3600.0,
+    "model_costs_bps": {
+     "tx_maker": 1.5,
+     "primary": 30,
+     "hedge_maker": null,
+     "hedge_taker": null,
+     "hedge_slip": 2.6,
+     "legging": 2.0,
+     "hedge_taker_share": 1.0
+    },
+    "funding_usd": -0.0020820000000000005,
+    "tx_notional": 1005.2699,
+    "hedge_notional": 1007.481134,
+    "fees_usd": 0.5026349999999999,
+    "fees_bps": 5.0000004973788625,
+    "tx_slip_bps": 4.36273577696459,
+    "hedge_slip_bps": 0.22753546244359948,
+    "venue_gap_usd": 2.2112339999999757,
+    "venue_gap_bps": 21.94814300115694,
+    "legging_booked_usd": -9.8891,
+    "legging_replay_b0_usd": 2.2112339999999757,
+    "legging_replay_ema_usd": -9.892593179904102,
+    "ema_basis_mean_at_hedges_bps": -118.83431899515764,
+    "legging_replay_resid_usd": 0.0034931799041029166,
+    "per_1000": {
+     "fees": 0.5000000497378863,
+     "venue_gap": 2.1996421060652227,
+     "ledger_legging": -9.837258630741852,
+     "executed_fees_plus_venue_gap": 2.699642155803109,
+     "booked_fees_plus_ledger_legging": -9.337258581003967
+    },
+    "realised_one_way_bps_executed": 26.99642155803109,
+    "realised_one_way_bps_booked": -93.37258581003967,
+    "model_one_way_bps": 34.6,
+    "entry_markout": {
+     "60": {
+      "unrealized_usd": 10.422635000000128,
+      "drift_usd": 12.633869000000104,
+      "t": 1794219579.091,
+      "mark_tx": 587.3179082840237,
+      "mark_hl": 594.7935704142011
+     },
+     "300": {
+      "unrealized_usd": 8.322634999999991,
+      "drift_usd": 10.533868999999967,
+      "t": 1794219821.585,
+      "mark_tx": 588.004298816568,
+      "mark_hl": 594.2373573964496
+     },
+     "1800": {
+      "unrealized_usd": 8.87263500000006,
+      "drift_usd": 11.083869000000035,
+      "t": 1794221335.919,
+      "mark_tx": 588.152227810651,
+      "mark_hl": 594.7107301775147
+     }
+    },
+    "mark_vs_executable": {
+     "n": 180,
+     "last_usd": 10.905950999999945,
+     "max_abs_usd": 13.19386900000005,
+     "max_t": 1794221789.845,
+     "max_signed_usd": 13.19386900000005,
+     "mean_usd": 9.354339851808037,
+     "pair_pnl_last_usd": 8.190000000000055,
+     "pair_pnl_last_t": 1794224391.295,
+     "pnl_at_entry_basis_usd": -2.715950999999976,
+     "mark_share_of_last_pnl_usd": 10.905950999999945
+    }
+   },
+   "flags": [
+    "COST run 8: ledger legging -9.89 vs venue gap actually paid +2.21 ($-12.04 per $1,000 of entry)",
+    "MARK run 8: unrealised sits $+13.19 away from what the prices paid imply at 2026-11-09 18:56:29 (mark-to-mid is not an executable value; threshold $10.43)"
+   ]
+  }
+ ],
+ "flags": [
+  "MARK run 3: unrealised sits $-11.04 away from what the prices paid imply at 2026-10-29 06:03:10 (mark-to-mid is not an executable value; threshold $10.35)",
+  "MARK run 4: unrealised sits $+33.71 away from what the prices paid imply at 2026-10-30 04:47:04 (mark-to-mid is not an executable value; threshold $10.26)",
+  "COST run 5: ledger legging +4.65 vs venue gap actually paid +1.63 ($+3.05 per $1,000 of entry)",
+  "MARK run 5: unrealised sits $+15.17 away from what the prices paid imply at 2026-10-30 23:10:34 (mark-to-mid is not an executable value; threshold $10.29)",
+  "MARK run 6: unrealised sits $+13.08 away from what the prices paid imply at 2026-11-06 20:25:33 (mark-to-mid is not an executable value; threshold $10.38)",
+  "COST run 7: ledger legging -8.60 vs venue gap actually paid +3.01 ($-11.59 per $1,000 of entry)",
+  "MARK run 7: unrealised sits $-31.46 away from what the prices paid imply at 2026-11-08 11:21:43 (mark-to-mid is not an executable value; threshold $10.40)",
+  "COST run 8: ledger legging -9.89 vs venue gap actually paid +2.21 ($-12.04 per $1,000 of entry)",
+  "MARK run 8: unrealised sits $+13.19 away from what the prices paid imply at 2026-11-09 18:56:29 (mark-to-mid is not an executable value; threshold $10.43)",
+  "INFO 5 FATAL log lines (safety loop silent: the machine slept or the loop hung)"
+ ],
+ "config": {
+  "path": "C:\\Users\\JensonRadjawali\\Downloads\\lighter-bot\\config.dn-xmr.yaml",
+  "costs_bps": {
+   "tx_maker": 1.5,
+   "primary": 30,
+   "hedge_maker": null,
+   "hedge_taker": null,
+   "hedge_slip": 2.6,
+   "legging": 2.0,
+   "hedge_taker_share": 1.0
+  },
+  "error": null
+ }
+}

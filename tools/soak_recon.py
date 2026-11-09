@@ -52,6 +52,7 @@ SGT = timezone(timedelta(hours=8))
 GAP_S = 120.0
 TOL_ABS = 0.05
 TOL_REL = 0.01
+NOISE_FLOOR = 0.02     # eq on the log line is printed to $0.01: below this a residual is rounding, not a finding
 LAG_S = 3.0           # MM status counters can trail fills journaled in the last few seconds
 SYNC_S = 0.25          # a ledger record and a log status line are the same instant only inside this (the dYdX mid moves in 1 s)
 OUTAGE_GRACE_S = 40.0  # BasisEMA.observe is skipped while a venue is down: the logged basis is frozen around an outage
@@ -635,7 +636,7 @@ def dn_run(idx, start, t0, t1, fills_all, funding_all, ledgers_all, orders_all, 
     out["worst_residual_usd"] = worst_all
     out["worst_residual"] = worst
     out["reported_pnl_last"] = out["equity_tie"]["last_reported_pnl"]
-    if gross and worst_all > TOL_REL * gross and worst_all > TOL_ABS / 10:
+    if gross and worst_all > TOL_REL * gross and worst_all > NOISE_FLOOR:
         flags.append(f"RESIDUAL run {idx}: {worst_all:.3f} is over 1% of gross {gross:.2f}")
     out["costs"] = dn_costs(fl, ords, by_ep, rows, mkts, cfg, args, t0, drift_rows, flags, idx, out["funding"])
     out["flags"] = flags
@@ -889,7 +890,7 @@ def mm_runs(starts, status, fills, flags, name):
         gross = sum(abs(b.realized) + b.fees for b in books.values())
         r = {"run": i + 1, "start": t0, "n_status": len(st), "n_fills": len(fl), "worst": worst, "worst_pnl_t": wt,
              "journal_pos_mismatches": n_pos_mis, "reported_pnl_last": st[-1]["pnl_net"] if st else None, "gross_usd": gross}
-        if worst["pnl"] > TOL_ABS or (gross and worst["pnl"] > TOL_REL * gross and worst["pnl"] > TOL_ABS / 10):
+        if worst["pnl"] > TOL_ABS or (gross and worst["pnl"] > TOL_REL * gross and worst["pnl"] > NOISE_FLOOR):
             flags.append(f"RESIDUAL {name} run {i + 1}: pnl_net vs fills replay ${worst['pnl']:.3f} at {fmt_t(wt)}")
         for kx, tol in (("realized", TOL_ABS), ("fees", 0.005), ("volume", 0.5), ("fills", 0)):
             if worst[kx] > tol:
