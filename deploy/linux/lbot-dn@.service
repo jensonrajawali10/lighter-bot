@@ -13,6 +13,8 @@ After=network-online.target
 Wants=network-online.target
 StartLimitIntervalSec=900
 StartLimitBurst=5
+# when systemd gives up (start limit) or the supervisor dies, tell the owner (lbot-notify@.service sends a crit alert)
+OnFailure=lbot-notify@%n.service
 
 [Service]
 Type=simple
@@ -20,18 +22,16 @@ User=lbot
 Group=lbot
 WorkingDirectory=/opt/lighter-bot
 Environment=PYTHONUNBUFFERED=1
-Environment=LBOT_RUN_DIR=/run/lbot
 Environment=LBOT_DN_MODE=paper
-RuntimeDirectory=lbot
-RuntimeDirectoryPreserve=yes
 ExecStart=/opt/lighter-bot/.venv/bin/python /opt/lighter-bot/run_dn.py --mode ${LBOT_DN_MODE} --config config.dn-%i.yaml
 Restart=on-failure
 RestartSec=30
 KillSignal=SIGTERM
-TimeoutStopSec=60
+# a bot that flattens on SIGTERM may need flatten_timeout_s (120 s) + margin; the supervisor waits that long
+TimeoutStopSec=300
 NoNewPrivileges=true
 PrivateTmp=true
-ProtectSystem=strict
+ProtectSystem=full
 ProtectHome=true
 ReadWritePaths=/opt/lighter-bot
 UMask=0077

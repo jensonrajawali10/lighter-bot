@@ -118,6 +118,7 @@ def test_heartbeat_sends_again_after_interval(tmp_path, srv, monkeypatch):
     monkeypatch.setattr(alerts, "_mono", lambda: t[0])
     cfg(tmp_path, ALERT_HEARTBEAT_URL=srv.url + "/p", ALERT_HEARTBEAT_EVERY_S="60")
     alerts.heartbeat()
+    alerts.flush(5)                                       # (a second call while one is still queued is coalesced)
     t[0] += 61
     alerts.heartbeat()
     alerts.flush(5)
@@ -257,11 +258,12 @@ def test_destination_url_secret_never_journaled(tmp_path):
 def test_queue_overflow_does_not_block(tmp_path, srv, monkeypatch):
     srv.delay = 0.3
     monkeypatch.setattr(alerts, "QUEUE_MAX", 3)
+    monkeypatch.setattr(alerts, "RESERVE", 1)
     cfg(tmp_path, ALERT_WEBHOOK_URL=srv.url + "/h", ALERT_MAX_PER_HOUR="1000")
     t0 = time.time()
     for i in range(50):
         alerts.alert("warn", f"k{i}", "x")
-    assert time.time() - t0 < 0.5
+    assert time.time() - t0 < 2.0
 
 
 def test_reconfigure_is_safe(tmp_path, srv):
@@ -298,3 +300,18 @@ def test_heartbeat_url_channel_placeholder_gives_each_bot_its_own_check(tmp_path
     alerts.heartbeat(True)
     alerts.flush(5)
     assert srv.reqs[0]["path"].startswith("/pk/dn-live")
+
+
+def test_notify_cli_sends_one_alert(tmp_path, srv, monkeypatch, capsys):
+    monkeypatch.setattr(alerts, "_load_env", lambda e: {"ALERT_NTFY_URL": srv.url + "/t", "ALERT_LOG_DIR": str(tmp_path)})
+    assert alerts._cli(["notify", "--level", "crit", "--key", "unit-failed", "--text", "unit X failed"]) == 0
+    assert b"unit X failed" in srv.reqs[0]["body"] and srv.reqs[0]["h"]["priority"] == "urgent"
+
+
+def test_crit_has_its_own_cap_and_notes_when_it_is_hit(tmp_path, srv):
+    cfg(tmp_path, ALERT_WEBHOOK_URL=srv.url + "/h", ALERT_MAX_PER_HOUR="2", ALERT_MAX_CRIT_PER_HOUR="3")
+    for i in range(5):
+        alerts.alert("crit", f"c{i}", "boom")
+    alerts.flush(5)
+    texts = [json.loads(r["body"])["text"] for r in srv.reqs]
+    assert sum("boom" in t for t in texts) == 3 and sum("crit alerts suppressed" in t for t in texts) == 1

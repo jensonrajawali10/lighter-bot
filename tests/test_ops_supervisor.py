@@ -236,3 +236,27 @@ def test_run_dn_passes_remaining_hours_and_quiet_delay(tmp_path, monkeypatch):
 def test_run_trend_has_no_relative_deadline():
     src = open(os.path.join(os.path.dirname(run_bot.__file__), "run_trend.py"), encoding="utf-8").read()
     assert 'tp.state["started"]' in src                  # anchored to the persisted first start, not to each launch
+
+
+def test_connectivity_error_exits_1_not_2(monkeypatch, capsys):
+    import asyncio
+    from lbot import __main__ as m, app as appmod, config as cfgmod
+    from lbot.envs import ConnectivityError, EnvError
+    monkeypatch.setattr(cfgmod, "load_config", lambda p=None: {**__import__("copy").deepcopy(cfgmod.DEFAULTS), "_root": "."})
+    monkeypatch.setattr(appmod, "setup_logging", lambda *a, **k: None)
+
+    class FakeApp:
+        exit_code = 0
+
+        def __init__(self, *a):
+            pass
+
+        async def run(self, hours=None):
+            raise self.exc
+    monkeypatch.setattr(appmod, "App", FakeApp)
+    for exc, want in ((ConnectivityError("books"), 1), (EnvError("bad key"), 2)):
+        FakeApp.exc = exc
+        assert m.main(["run", "--mode", "paper"]) == want
+    assert not issubclass(ConnectivityError, EnvError)
+
+

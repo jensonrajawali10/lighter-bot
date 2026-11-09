@@ -22,13 +22,14 @@ Destinations (all optional, set by Jenson in .env; see .env.example):
     ALERT_TELEGRAM_BOT_TOKEN   + ALERT_TELEGRAM_CHAT_ID: Telegram sendMessage
     ALERT_WEBHOOK_URL          generic JSON webhook, body {"content": ..., "text": ...} (Discord / Slack)
 Tuning (optional): ALERT_HEARTBEAT_EVERY_S (60), ALERT_COOLDOWN_S (900), ALERT_CRIT_COOLDOWN_S (300),
-ALERT_MAX_PER_HOUR (30), ALERT_LOG_DIR (default <repo>/logs), ALERT_TELEGRAM_API_BASE
+ALERT_MAX_PER_HOUR (30; crit has its own cap ALERT_MAX_CRIT_PER_HOUR, default 100), ALERT_LOG_DIR (default <repo>/logs), ALERT_TELEGRAM_API_BASE
 (default https://api.telegram.org).
 
 Implementation: one daemon thread behind a bounded queue, urllib only, 5 s timeouts, 3 tries with backoff on
 transient errors (connection, timeout, 5xx, 429). It works from asyncio and from sync code; no event loop needed.
 
     python -m lbot.alerts test [--channel X]     sends one info alert + one heartbeat, prints each HTTP status
+    python -m lbot.alerts notify --level crit --key K --text T     one alert now (systemd OnFailure= notifier)
 """
 from __future__ import annotations
 
@@ -54,6 +55,7 @@ TIMEOUT_S = 5.0
 TRIES = 3
 BACKOFF_S = (0.5, 1.5)            # sleeps between the tries
 QUEUE_MAX = 500
+RESERVE = 100                     # queue slots only crit alerts and heartbeats may use
 MAX_TEXT = 1500
 _clock = time.time                # tests replace these
 _mono = time.monotonic
@@ -134,6 +136,7 @@ class _Cfg:
         self.cooldown = _num(g("ALERT_COOLDOWN_S"), 900.0)
         self.crit_cooldown = _num(g("ALERT_CRIT_COOLDOWN_S"), 300.0)
         self.cap = int(_num(g("ALERT_MAX_PER_HOUR"), 30))
+        self.crit_cap = int(_num(g("ALERT_MAX_CRIT_PER_HOUR"), max(100, 4 * self.cap)))   # crit has its own, larger cap
         logdir = g("ALERT_LOG_DIR")
         self.journal = (Path(logdir) if logdir else ROOT / "logs") / f"alerts-{_safe(channel)}.jsonl"
         secs: list[str] = []
@@ -177,10 +180,16 @@ def _text(c: _Cfg, level: str, text: str) -> str:
     return redact(f"[{level.upper()}] {c.bot}/{c.channel} ({c.mode}): {text}", c.secrets)[:MAX_TEXT]
 
 
+def _fail_url(url: str) -> str:
+    """<url>/fail, with the query string (healthchecks.io ?create=1) kept after the path."""
+    u = urllib.parse.urlsplit(url)
+    return urllib.parse.urlunsplit((u.scheme, u.netloc, u.path.rstrip("/") + "/fail", u.query, u.fragment))
+
+
 def send_heartbeat(c: _Cfg, ok: bool, note: str) -> dict[str, str]:
     if not c.heartbeat_url:
         return {}
-    url = c.heartbeat_url if ok else c.heartbeat_url.rstrip("/") + "/fail"
+    url = c.heartbeat_url if ok else _fail_url(c.heartbeat_url)
     note = redact(note, c.secrets)[:200]
     body = note.encode("utf-8") if note else None
     st, err = _http("POST" if body else "GET", url, body, {"Content-Type": "text/plain; charset=utf-8"})
@@ -214,38 +223,61 @@ class _Alerter:
     def __init__(self, c: _Cfg):
         self.c = c
         self.lock = threading.Lock()
+        self.jlock = threading.Lock()
         self.q: queue.Queue = queue.Queue(maxsize=QUEUE_MAX)
-        self.last_hb = -1e18
-        self.last_ok: bool | None = None
+        self.last_hb: dict[bool, float] = {}
+        self.hb_item: dict | None = None            # the ONE pending heartbeat (coalesced)
         self.hb_calls = 0
         self.last_alert: dict[str, tuple[float, int]] = {}
         self.sent: collections.deque[float] = collections.deque()
+        self.sent_crit: collections.deque[float] = collections.deque()
         self.cap_noted = False
+        self.crit_cap_noted = False
         self.dropped = 0
         self.t = threading.Thread(target=self._run, name="lbot-alerts", daemon=True)
         self.t.start()
 
-    # ---- caller side (never blocks, never raises)
+    # ---- caller side (never blocks on the network, never raises)
     def heartbeat(self, ok: bool, note: str) -> None:
         with self.lock:
             self.hb_calls += 1
             now = _mono()
-            if ok == self.last_ok and now - self.last_hb < self.c.hb_every:
+            if self.hb_item is not None:            # one already waiting for the worker: just refresh it
+                self.hb_item.update(ok=ok, note=note, calls=self.hb_calls)
                 return
-            self.last_hb, self.last_ok = now, ok
-            calls, self.hb_calls = self.hb_calls, 0
-        self._put({"kind": "heartbeat", "ok": ok, "note": note, "calls": calls})
+            if now - self.last_hb.get(ok, -1e18) < self.c.hb_every:      # rate limit PER ok value
+                return
+            self.last_hb[ok] = now
+            item = {"kind": "heartbeat", "ok": ok, "note": note, "calls": self.hb_calls}
+            self.hb_calls = 0
+            self.hb_item = item
+        if not self._put(item, crit=True):          # a heartbeat never waits behind chatter, but may not evict a crit
+            with self.lock:
+                self.hb_item = None
 
     def alert(self, level: str, key: str, text: str) -> None:
         if level not in _RANK:
             level = "warn"
         decision = "sent"
+        note = None
         with self.lock:
             now = _mono()
             last = self.last_alert.get(key)
             cd = min(self.c.cooldown, self.c.crit_cooldown) if level == "crit" else self.c.cooldown
             if last and now - last[0] < cd and _RANK[level] <= last[1]:
                 decision = "deduped"
+            elif level == "crit":                    # crit: its own larger cap, never the info/warn one
+                while self.sent_crit and now - self.sent_crit[0] > 3600:
+                    self.sent_crit.popleft()
+                if len(self.sent_crit) >= self.c.crit_cap:
+                    decision = "capped"
+                    if not self.crit_cap_noted:
+                        self.crit_cap_noted = True
+                        note = f"crit alerts suppressed: more than {self.c.crit_cap} in an hour; journal has the rest"
+                else:
+                    self.crit_cap_noted = False
+                    self.sent_crit.append(now)
+                    self.last_alert[key] = (now, _RANK[level])
             else:
                 while self.sent and now - self.sent[0] > 3600:
                     self.sent.popleft()
@@ -253,24 +285,47 @@ class _Alerter:
                     decision = "capped"
                     if not self.cap_noted:
                         self.cap_noted = True
-                        self.sent.append(now)
-                        self._put({"kind": "alert", "level": "warn", "key": "alerts-suppressed",
-                                   "text": f"alerts suppressed: more than {self.c.cap} in an hour; "
-                                           f"journal has the rest"})
+                        note = f"alerts suppressed: more than {self.c.cap} in an hour; journal has the rest"
                 else:
                     self.cap_noted = False
                     self.sent.append(now)
                     self.last_alert[key] = (now, _RANK[level])
+        if note:
+            self._put({"kind": "alert", "level": "crit" if level == "crit" else "warn",
+                       "key": "alerts-suppressed", "text": note}, crit=True)
         if decision == "sent":
-            self._put({"kind": "alert", "level": level, "key": key, "text": text})
+            if not self._put({"kind": "alert", "level": level, "key": key, "text": text}, crit=(level == "crit")):
+                self._journal_direct(level, key, text, "queue-full")
         else:
-            self._put({"kind": "journal", "level": level, "key": key, "text": text, "result": decision})
+            self._journal_direct(level, key, text, decision)     # journal-only: never enters the send queue
 
-    def _put(self, item: dict) -> None:
+    def _put(self, item: dict, crit: bool = False) -> bool:
+        """Non-crit items leave RESERVE slots free for crit ones."""
         try:
+            if not crit and self.q.qsize() >= QUEUE_MAX - RESERVE:
+                raise queue.Full
             self.q.put_nowait(item)
+            return True
         except queue.Full:
             self.dropped += 1
+            return False
+
+    def _journal_direct(self, level: str, key: str, text: str, result: str) -> None:
+        c = self.c
+        rec = self._base()
+        rec.update(kind="alert", level=level, key=key, text=redact(text, c.secrets)[:MAX_TEXT], results={}, result=result)
+        self._write(rec)
+
+    def _base(self) -> dict:
+        c = self.c
+        return {"ts": round(_clock(), 3), "t": dt.datetime.fromtimestamp(_clock()).isoformat(timespec="seconds"),
+                "bot": c.bot, "channel": c.channel, "mode": c.mode}
+
+    def _write(self, rec: dict) -> None:
+        if self.dropped:
+            rec["queue_dropped"], self.dropped = self.dropped, 0
+        with self.jlock:
+            _journal(self.c, rec)
 
     def flush(self, timeout_s: float) -> None:
         end = _mono() + max(0.0, timeout_s)
@@ -302,24 +357,20 @@ class _Alerter:
 
     def _handle(self, item: dict) -> None:
         c, kind = self.c, item["kind"]
-        rec: dict = {"ts": round(_clock(), 3), "t": dt.datetime.fromtimestamp(_clock()).isoformat(timespec="seconds"),
-                     "bot": c.bot, "channel": c.channel, "mode": c.mode}
+        rec = self._base()
         if kind == "heartbeat":
-            res = send_heartbeat(c, item["ok"], item["note"])
-            rec.update(kind="heartbeat", ok=item["ok"], note=redact(item["note"], c.secrets)[:200],
-                       calls=item["calls"], results=res,
+            with self.lock:                          # take the freshest values, free the slot
+                self.hb_item = None
+                ok, note, calls = item["ok"], item["note"], item["calls"]
+            res = send_heartbeat(c, ok, note)
+            rec.update(kind="heartbeat", ok=ok, note=redact(note, c.secrets)[:200], calls=calls, results=res,
                        result=("sent" if res else "no-destination"))
-        elif kind == "alert":
+        else:
             res = send_alert(c, item["level"], item["text"])
             rec.update(kind="alert", level=item["level"], key=item["key"],
                        text=redact(item["text"], c.secrets)[:MAX_TEXT], results=res,
                        result=("sent" if res else "no-destination"))
-        else:
-            rec.update(kind="alert", level=item["level"], key=item["key"],
-                       text=redact(item["text"], c.secrets)[:MAX_TEXT], results={}, result=item["result"])
-        if self.dropped:
-            rec["queue_dropped"], self.dropped = self.dropped, 0
-        _journal(c, rec)
+        self._write(rec)
 
 
 def _journal(c: _Cfg, rec: dict) -> None:
@@ -408,7 +459,20 @@ def _cli(argv: list[str]) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     t = sub.add_parser("test", help="send one info alert and one heartbeat to every configured destination")
     t.add_argument("--channel", default="alerts-test")
+    n = sub.add_parser("notify", help="send one alert now (used by the systemd OnFailure= notifier unit)")
+    n.add_argument("--level", choices=LEVELS, default="crit")
+    n.add_argument("--key", default="notify")
+    n.add_argument("--text", required=True)
+    n.add_argument("--channel", default="systemd")
     a = ap.parse_args(argv)
+    if a.cmd == "notify":
+        cfg = _Cfg("lbot", a.channel, "ops", _load_env(None))
+        res = send_alert(cfg, a.level, a.text)
+        _journal(cfg, {"ts": round(_clock(), 3), "kind": "alert", "level": a.level, "key": a.key,
+                       "text": redact(a.text, cfg.secrets)[:MAX_TEXT], "results": res, "result": "sent" if res else "no-destination"})
+        for dest, r in res.items():
+            print(f"{dest:10s} {r}")
+        return 0 if res and all(r.isdigit() and 200 <= int(r) < 300 for r in res.values()) else 1
     if a.cmd != "test":
         return 2
     cfg = _Cfg("lbot", a.channel, "test", _load_env(None))

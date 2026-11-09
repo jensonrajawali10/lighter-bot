@@ -1,10 +1,11 @@
-# pinned: the signer DLL ships inside lighter-sdk, so SDK and signer must move together
+# pinned to the tested set (the venv the suite passes in); the signer DLL ships inside lighter-sdk, so SDK and signer
+# must move together. Bump deliberately, rerun the suite, never float on a trading host.
 lighter-sdk==1.1.8
-aiohttp>=3.9
-websockets>=12
-msgpack>=1.0            # Hyperliquid action signing (lbot/hyperliquid_exchange.py)
-pyyaml>=6
-python-dotenv>=1
-pytest>=8
-pytest-asyncio>=0.23
-tzdata>=2024.1          # zoneinfo on Windows (America/New_York for the volatility guard's calendar)
+aiohttp==3.14.5
+websockets==17.3
+msgpack==1.2.3            # Hyperliquid action signing (lbot/hyperliquid_exchange.py)
+PyYAML==6.0.3
+python-dotenv==1.2.4
+pytest==9.1.1
+pytest-asyncio==1.4.0
+tzdata==2026.5            # zoneinfo on Windows (America/New_York for the volatility guard's calendar)

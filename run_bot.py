@@ -19,9 +19,11 @@ Notes go to logs/supervisor-<mode>.log; bot output to logs/console-<mode>-out.tx
 --hours is an ABSOLUTE deadline fixed once when the supervisor starts: every respawn is given only the REMAINING
 hours, and the supervisor exits cleanly once the deadline has passed (a crash restart never pushes the end out).
 
-Kill files in the repo root: STOP = never start a bot. FLATTEN = the bot closes every position, writes
+Kill files in the repo root (names from risk.kill_file / risk.flatten_file for the market maker; the pair bot's are
+fixed STOP / FLATTEN): STOP = never start a bot. FLATTEN = the bot closes every position, writes
 logs/flattened-<channel>.json {"t": epoch} and exits 0; while FLATTEN exists the supervisor keeps (re)starting the
-bot (even with STOP present) until that file is newer than FLATTEN, then stays down.
+bot (even with STOP present, even past --hours, even after exit 2) until that file is newer than FLATTEN, then
+stays down. Exit 1 (e.g. venues unreachable at boot) is a plain restart.
 
 Alerts (lbot/alerts.py, destinations in .env): crit on a crash loop (>= 3 restarts in an hour) and on exit 2,
 warn on a quiet-log kill, info when the supervisor exits. The BOT sends the heartbeat, not the supervisor.
@@ -49,6 +51,8 @@ TICK_S = 10
 CREATE_NO_WINDOW = 0x08000000
 CRASH_LOOP_N = 3                  # restarts ...
 CRASH_LOOP_WINDOW_S = 3600        # ... within this many seconds = crit alert
+WAIT_ALERT_N = 10                 # tries (30 s each) waiting on a foreign bot lock before a crit alert
+FLATTEN_STUCK_N = 3               # FLATTEN pending + bot exit 0 without a marker, this many times: crit alert
 MIN_REMAINING_S = 10              # a deadline closer than this counts as reached
 QUIET_KILL = "killed (quiet log)"
 _now = time.time                  # tests replace these two to move the clock
@@ -78,18 +82,20 @@ def note(mode: str, msg: str) -> None:
 BOT_LOG = ROOT / "logs" / "bot.log"          # set in main() to logs/bot-<channel>.log
 
 
-def log_age(now: float) -> float:
+def log_age(now: float, started: float | None = None) -> float:
+    """Seconds since the bot log was last written. A MISSING log counts as written at `started` (the bot's launch),
+    so a bot that hangs before its first line, or whose log name does not match, is still caught."""
     try:
         return now - BOT_LOG.stat().st_mtime
     except OSError:
-        return 0.0
+        return 0.0 if started is None else now - started
 
 
-def flatten_state(root: Path, channel: str) -> str:
+def flatten_state(root: Path, channel: str, name: str = "FLATTEN") -> str:
     """"none" (no FLATTEN file), "pending" (FLATTEN present, not confirmed) or "done" (logs/flattened-<channel>.json
     holds a `t` newer than FLATTEN's mtime)."""
     try:
-        mtime = (root / "FLATTEN").stat().st_mtime
+        mtime = (root / name).stat().st_mtime
     except OSError:
         return "none"
     try:
@@ -111,8 +117,8 @@ def watch(mode: str, p: subprocess.Popen) -> int | str:
         if now - last > 6 * TICK_S:          # the laptop slept: give the bot time to write again
             grace_until = now + 120
         last = now
-        if now > grace_until and log_age(now) > QUIET_S:
-            note(mode, f"bot.log quiet for {log_age(now):.0f} s; killing pid {p.pid} for a restart")
+        if now > grace_until and log_age(now, started) > QUIET_S:
+            note(mode, f"bot.log quiet for {log_age(now, started):.0f} s; killing pid {p.pid} for a restart")
             p.kill()
             p.wait()
             return QUIET_KILL
@@ -121,12 +127,15 @@ def watch(mode: str, p: subprocess.Popen) -> int | str:
 _child: subprocess.Popen | None = None
 
 
+TERM_WAIT_S = 150.0               # >= the pair bot's flatten_timeout_s (120) + margin; run_loop raises it from config
+
+
 def _on_sigterm(signum, frame) -> None:               # POSIX: systemd stop takes the bot down with us
     p = _child
     if p is not None and p.poll() is None:
-        p.terminate()
+        p.terminate()                                 # the bot may flatten on exit: give it its whole timeout
         try:
-            p.wait(20)
+            p.wait(TERM_WAIT_S)
         except Exception:  # noqa: BLE001
             p.kill()
     raise SystemExit(0)
@@ -134,10 +143,13 @@ def _on_sigterm(signum, frame) -> None:               # POSIX: systemd stop take
 
 def run_loop(*, label: str, mode: str, channel: str, build_cmd: Callable[[float | None], list[str]],
              hours: float | None, bot_mutex: str | None = None, quiet_restart_s: float | None = None,
-             bot_kind: str = "bot") -> int:
+             bot_kind: str = "bot", stop_name: str = "STOP", flatten_name: str = "FLATTEN",
+             flatten_timeout_s: float = 120.0) -> int:
     """The shared supervise loop (run_bot.py and run_dn.py). `label` names logs/supervisor-<label>.log;
-    build_cmd(remaining_hours) returns the bot command line (remaining_hours None = no --hours)."""
-    global _child
+    build_cmd(remaining_hours) returns the bot command line (remaining_hours None = no --hours).
+    stop_name / flatten_name are the kill files (the MM's risk.kill_file / flatten_file may be renamed)."""
+    global _child, TERM_WAIT_S
+    TERM_WAIT_S = max(150.0, float(flatten_timeout_s) + 30.0)
     deadline = _now() + hours * 3600 if hours else None       # fixed ONCE: respawns get what is left
     alerts.configure("lbot-supervisor", channel, mode)
     if sys.platform != "win32":
@@ -147,31 +159,42 @@ def run_loop(*, label: str, mode: str, channel: str, build_cmd: Callable[[float 
             pass
     restarts: collections.deque[float] = collections.deque()
     reason = "unknown"
+    waits = 0                      # consecutive waits on a foreign bot's lock
+    flat_restarts = 0              # consecutive "FLATTEN pending, bot exited 0 without the marker"
     try:
         while True:
-            fl = flatten_state(ROOT, channel)
+            fl = flatten_state(ROOT, channel, flatten_name)
             if fl == "done":
-                note(label, f"FLATTEN done (logs/flattened-{channel}.json is newer); not starting the bot")
+                note(label, f"{flatten_name} done (logs/flattened-{channel}.json is newer); not starting the bot")
                 reason = "flatten done"
                 return 0
-            stop = (ROOT / "STOP").exists()
+            stop = (ROOT / stop_name).exists()
             if stop and fl == "none":
-                note(label, "STOP file present; not starting the bot")
+                note(label, f"{stop_name} file present; not starting the bot")
                 reason = "STOP file"
                 return 0
             if stop:
-                note(label, "STOP and FLATTEN both present; FLATTEN is not done, so the bot starts to flatten")
+                note(label, f"{stop_name} and {flatten_name} both present; flatten is not done, so the bot starts to flatten")
             remaining = None
             if deadline is not None:
                 remaining = (deadline - _now()) / 3600
                 if remaining * 3600 < MIN_REMAINING_S:
-                    note(label, "--hours deadline reached; supervisor exits")
-                    reason = "--hours deadline reached"
-                    return 0
+                    if fl == "none":
+                        note(label, "--hours deadline reached; supervisor exits")
+                        reason = "--hours deadline reached"
+                        return 0
+                    note(label, f"--hours deadline reached but {flatten_name} is pending: starting the bot to flatten")
+                    remaining = None                              # no --hours: the flatten must not be cut short
             if bot_mutex and singleton.held_elsewhere(bot_mutex):       # Global\ name: any session
+                waits += 1
                 note(label, f"a {mode} {bot_kind} is already running outside this supervisor; waiting")
+                if waits >= WAIT_ALERT_N:
+                    alerts.alert("crit", f"sup-wait:{channel}",
+                                 f"{channel}: still waiting on another {bot_kind}'s lock after {waits} tries "
+                                 f"({waits * RESTART_S / 60:.0f} min); nothing of ours is running")
                 _sleep(RESTART_S)
                 continue
+            waits = 0
             cmd = build_cmd(remaining)
             with open(ROOT / "logs" / f"console-{channel}-out.txt", "ab") as out, \
                     open(ROOT / "logs" / f"console-{channel}-err.txt", "ab") as err:
@@ -181,27 +204,38 @@ def run_loop(*, label: str, mode: str, channel: str, build_cmd: Callable[[float 
                 code = watch(label, p)
             _child = None
             note(label, f"bot exited ({code})")
+            pending = flatten_state(ROOT, channel, flatten_name) == "pending"
             if code == 0:
-                if flatten_state(ROOT, channel) == "pending":
-                    note(label, "bot exited 0 but FLATTEN is not confirmed done; restarting it")
+                if pending:
+                    flat_restarts += 1
+                    note(label, f"bot exited 0 but {flatten_name} is not confirmed done; restarting it")
+                    if flat_restarts >= FLATTEN_STUCK_N:
+                        alerts.alert("crit", f"sup-flatten-stuck:{channel}",
+                                     f"{channel}: {flatten_name} pending, the bot exited 0 {flat_restarts} times "
+                                     f"without writing logs/flattened-{channel}.json; positions may still be open")
                     _sleep(RESTART_S)
                     continue
                 note(label, "clean exit (requested stop or --hours reached); supervisor exits")
                 reason = "clean exit of the bot"
                 return 0
+            flat_restarts = 0
             if code == 2:
-                note(label, "bot reports a config/key problem (exit 2); supervisor exits")
                 alerts.alert("crit", f"sup-exit2:{channel}",
-                             f"{channel}: bot exit 2 (config/key problem); supervisor stopped, NOT restarting")
-                reason = "bot exit 2 (config/key problem)"
-                return 0
+                             f"{channel}: bot exit 2 (config/key problem)"
+                             + ("; FLATTEN is pending, so the supervisor keeps retrying" if pending
+                                else "; supervisor stopped, NOT restarting"))
+                if not pending:                       # a pending flatten is never given up on
+                    note(label, "bot reports a config/key problem (exit 2); supervisor exits")
+                    reason = "bot exit 2 (config/key problem)"
+                    return 0
+                note(label, f"bot exit 2 but {flatten_name} is pending: retrying")
             now = _now()
             restarts.append(now)
             while restarts and now - restarts[0] > CRASH_LOOP_WINDOW_S:
                 restarts.popleft()
             if code == QUIET_KILL:
                 alerts.alert("warn", f"sup-quiet:{channel}", f"{channel}: bot log quiet, bot killed and restarted")
-            if len(restarts) >= CRASH_LOOP_N:
+            if len(restarts) >= CRASH_LOOP_N:                # includes repeated exit 1 (e.g. no connectivity at boot)
                 alerts.alert("crit", f"sup-crashloop:{channel}",
                              f"{channel}: crash loop, {len(restarts)} restarts in the last hour (last exit: {code})")
             _sleep(quiet_restart_s if (code == QUIET_KILL and quiet_restart_s is not None) else RESTART_S)
@@ -221,9 +255,13 @@ def main() -> int:
     (ROOT / "logs").mkdir(exist_ok=True)
     global BOT_LOG
     from lbot import config as cfgmod
+    stop_name, flatten_name, flat_to = "STOP", "FLATTEN", 120.0
     try:
         cfg = cfgmod.load_config(a.config)
         channel = cfgmod.channel_name(cfg, mode)
+        stop_name = cfg["risk"].get("kill_file", stop_name)          # risk.kill_file / flatten_file may be renamed
+        flatten_name = cfg["risk"].get("flatten_file", flatten_name)
+        flat_to = float(cfg.get("exit", {}).get("flatten_timeout_s", flat_to))
     except Exception:                                    # the bot itself will report the config problem
         channel = mode
     BOT_LOG = ROOT / "logs" / f"bot-{channel}.log"
@@ -242,7 +280,8 @@ def main() -> int:
         return cmd
 
     return run_loop(label=mode, mode=mode, channel=channel, build_cmd=build, hours=a.hours,
-                    bot_mutex=singleton.BOT[mode] if mode != "paper" else None, bot_kind="bot")
+                    bot_mutex=singleton.BOT[mode] if mode != "paper" else None, bot_kind="bot",
+                    stop_name=stop_name, flatten_name=flatten_name, flatten_timeout_s=flat_to)
 
 
 if __name__ == "__main__":

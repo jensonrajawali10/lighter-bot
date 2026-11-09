@@ -29,7 +29,7 @@ fi
 if [ "$UNITS" = 1 ]; then
   [ "$(id -u)" = 0 ] || { echo "--units needs root (writes /etc/systemd/system)" >&2; exit 1; }
   [ "$APP_DIR" = "/opt/lighter-bot" ] || echo "WARNING: the units point at /opt/lighter-bot but this checkout is $APP_DIR"
-  install -m 0644 "$APP_DIR"/deploy/linux/lbot-mm@.service "$APP_DIR"/deploy/linux/lbot-dn@.service /etc/systemd/system/
+  install -m 0644 "$APP_DIR"/deploy/linux/lbot-mm@.service "$APP_DIR"/deploy/linux/lbot-dn@.service "$APP_DIR"/deploy/linux/lbot-notify@.service /etc/systemd/system/
   systemctl daemon-reload
   echo "units installed (not started). Next: put .env in $APP_DIR (chmod 600, owner lbot), then see deploy/linux/README.md"
   exit 0

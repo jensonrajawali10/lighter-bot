@@ -32,7 +32,7 @@ from dotenv import dotenv_values
 from . import alerts, awake, singleton
 from . import config as core
 from .console import Console
-from .envs import EnvError, get_env
+from .envs import ConnectivityError, EnvError, get_env
 from .hyperliquid import HlFeed, HlRest, get_hl_env, load_specs_hl
 from .journal import Journal
 from .marketdata import LighterFeed, Rest, load_specs
@@ -505,7 +505,7 @@ class DnApp:
         self.tasks = [asyncio.create_task(self.tx_feed.run(), name="feed-txflow"),
                       asyncio.create_task(self.hl_feed.run(), name="feed-hedge")]
         if not (await self.tx_feed.wait_ready(40.0) and await self.hl_feed.wait_ready(40.0)):
-            raise EnvError("order books did not arrive within 40 s on both venues; check connectivity")
+            raise ConnectivityError("order books did not arrive within 40 s on both venues; check connectivity")
         await self._seed_carry()
         self.tasks.append(asyncio.create_task(self._poll_funding(), name="funding"))
         for _ in range(100):

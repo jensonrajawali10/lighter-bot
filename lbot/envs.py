@@ -58,6 +58,11 @@ class EnvError(Exception):
     """Config, credentials and exchange do not agree: refuse to start."""
 
 
+class ConnectivityError(Exception):
+    """A transient failure to reach the venues at start (order books never arrived). NOT a config/key problem:
+    the process exits 1, so a supervisor restarts it instead of treating it as exit 2 and giving up."""
+
+
 def get_env(name: str) -> Env:
     try:
         return ENVS[name]

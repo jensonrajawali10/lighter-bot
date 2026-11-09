@@ -15,7 +15,7 @@ import asyncio
 import sys
 
 from . import config as cfgmod
-from .envs import EnvError
+from .envs import ConnectivityError, EnvError
 
 
 def main(argv=None) -> int:
@@ -69,6 +69,9 @@ def main(argv=None) -> int:
     app = App(cfg, mode, bool(a.live))
     try:
         asyncio.run(app.run(a.hours))
+    except ConnectivityError as e:                      # transient: exit 1 = a supervisor restarts it
+        print(f"could not reach the venues: {cfgmod.scrub(str(e))}", file=sys.stderr)
+        return 1
     except (EnvError, cfgmod.ConfigError) as e:
         print(f"refusing to start: {cfgmod.scrub(str(e))}", file=sys.stderr)
         return 2

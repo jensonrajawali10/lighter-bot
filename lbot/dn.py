@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 from . import config as core
-from .envs import EnvError
+from .envs import ConnectivityError, EnvError
 from .strategies import dn_config as dncfg
 
 
@@ -86,6 +86,9 @@ def main(argv=None) -> int:
     app = DnApp(cfg, mode, bool(a.live))
     try:
         asyncio.run(app.run(a.hours))
+    except ConnectivityError as e:                      # transient: exit 1 = a supervisor restarts it
+        print(f"could not reach the venues: {core.scrub(str(e))}", file=sys.stderr)
+        return 1
     except (EnvError, core.ConfigError) as e:
         print(f"refusing to start: {core.scrub(str(e))}", file=sys.stderr)
         return 2

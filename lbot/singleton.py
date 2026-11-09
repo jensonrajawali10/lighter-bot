@@ -8,8 +8,9 @@ block, or be mistaken for, the live bot.
 
 POSIX: the same names map to lock files `<runtime dir>/<sanitised name>.lock` held with fcntl.flock(LOCK_EX|LOCK_NB)
 on a descriptor kept open for the life of the process; the kernel drops the lock when the process dies, so a
-crash never leaves a stale lock. Runtime dir: $LBOT_RUN_DIR, else $XDG_RUNTIME_DIR/lbot, else
-<tmp>/lbot-<uid>. The systemd units set LBOT_RUN_DIR=/run/lbot so every service sees the same directory.
+crash never leaves a stale lock. The directory is fixed (/run/lock/lbot, else /tmp/lbot-locks; world-writable with the
+sticky bit, lock files mode 0666) and does NOT depend on any environment variable, so a bot started by hand and the
+systemd service's bot always contend for the same lock, whoever runs them.
 """
 from __future__ import annotations
 
@@ -30,28 +31,44 @@ _held: list[int] = []        # handles stay open for the life of the process
 _held_fds: list[int] = []    # POSIX lock-file descriptors, same lifetime
 
 
+RUN_DIR: Path | None = None       # tests only; production never reads the environment for this
+
+
 def runtime_dir() -> Path:
-    d = os.environ.get("LBOT_RUN_DIR")
-    if d:
-        return Path(d)
-    x = os.environ.get("XDG_RUNTIME_DIR")
-    if x:
-        return Path(x) / "lbot"
-    return Path(tempfile.gettempdir()) / f"lbot-{os.getuid() if hasattr(os, 'getuid') else 0}"
+    """ONE fixed, machine-wide directory, independent of environment variables and of how the bot was launched
+    (systemd, sudo -u lbot by hand, cron): /run/lock/lbot where /run/lock exists (Linux), else /tmp/lbot-locks."""
+    if RUN_DIR is not None:
+        return RUN_DIR
+    return Path("/run/lock/lbot") if os.path.isdir("/run/lock") else Path("/tmp/lbot-locks")
 
 
 def lock_path(name: str) -> Path:
     return runtime_dir() / (re.sub(r"[^A-Za-z0-9._-]", "_", name) + ".lock")
 
 
+def _ensure_dir(d: Path) -> None:
+    d.mkdir(parents=True, exist_ok=True)
+    try:
+        if d.stat().st_mode & 0o7777 != 0o1777:
+            os.chmod(d, 0o1777)            # sticky + world-writable, like /tmp: every launcher can create its lock
+    except OSError:
+        pass
+
+
 def _posix_acquire(name: str, fail_closed: bool) -> bool:
     import fcntl
     try:
         p = lock_path(name)
-        p.parent.mkdir(parents=True, exist_ok=True)
-        fd = os.open(p, os.O_RDWR | os.O_CREAT, 0o644)
+        _ensure_dir(p.parent)
+        fd = os.open(p, os.O_RDWR | os.O_CREAT, 0o666)
+    except PermissionError:
+        return False                       # the file exists and is not ours to open: someone else's lock
     except OSError:
         return not fail_closed
+    try:
+        os.fchmod(fd, 0o666)               # any user (service account, the operator by hand) must see the same lock
+    except (OSError, AttributeError):
+        pass
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
@@ -68,6 +85,8 @@ def _posix_held_elsewhere(name: str) -> bool:
     import fcntl
     try:
         fd = os.open(lock_path(name), os.O_RDONLY)
+    except PermissionError:
+        return True                        # exists but unreadable: held (as Windows access-denied)
     except OSError:
         return False                       # no lock file: never taken
     try:

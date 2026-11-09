@@ -31,6 +31,9 @@ Add `--startup` when you create the shortcuts: each `.lnk` is also copied into
 .venv\Scripts\python.exe tools\make_dn_shortcuts.py --paper-config config.dn-xmr.yaml --startup
 ```
 
+`--startup` copies only PAPER shortcuts; testnet and live ones are skipped (a real-money supervisor must not launch at every
+logon by accident). Add `--startup-live` if you really want them.
+
 Remove a bot from autostart by deleting its `.lnk` from that folder. For a VPS that reboots unattended, enabling Windows
 auto-logon for the bot's user is your decision (it stores a password on the machine); without it, nothing runs after a
 reboot until you log in over RDP. The dead-man heartbeat will tell you.

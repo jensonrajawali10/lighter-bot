@@ -61,7 +61,7 @@ own environment (`ALERT_HEARTBEAT_URL` set in that process's environment overrid
 | `HTTP 400/401/403/404` | Wrong token, chat id, or URL. Telegram 400 "chat not found" = you never pressed Start. |
 | "no destination configured", exit 2 | `.env` not read: run it from the repo folder. |
 
-Every heartbeat and alert (sent or not) is also journaled in `logs/alerts-<channel>.jsonl`. Alerts are deduplicated per key (15 min; crit repeats every 5 min), capped at 30 per hour (then one "alerts suppressed" note), and anything that looks like a key is redacted.
+Every heartbeat and alert (sent or not) is also journaled in `logs/alerts-<channel>.jsonl`. Alerts are deduplicated per key (15 min; crit repeats every 5 min), info/warn capped at 30 per hour (then one "alerts suppressed" note; crit has its own cap of 100 and is never dropped by the info/warn cap); heartbeats are rate-limited per ok value (a flapping loop sends at most one ping and one /fail a minute); a heartbeat URL may carry a query string (`/fail` goes before it), and anything that looks like a key is redacted.
 
 ## b) What each alert means
 
@@ -90,7 +90,10 @@ Levels: **info** = FYI, **warn** = look today, **crit** = look now.
 | `flatten:done` | info | pair | FLATTEN finished, both legs flat. |
 | `exit:clean` | info | MM app | Bot exited cleanly (requested stop or `--hours`). |
 | `sup-crashloop:<channel>` | crit | supervisor | 3 or more restarts in an hour. Read `logs/supervisor-*.log`, `console-*-err.txt`; fix or `STOP`. |
-| `sup-exit2:<channel>` | crit | supervisor | Bot exit 2 = config or key problem. Supervisor stopped and will NOT restart. Fix `.env`/config. |
+| `sup-exit2:<channel>` | crit | supervisor | Bot exit 2 = config or key problem. Supervisor stopped and will NOT restart (fix `.env`/config) unless FLATTEN is pending, then it keeps retrying. A venue-connectivity failure at boot is exit 1, not 2: restarted, and 3 in an hour = `sup-crashloop`. |
+| `sup-wait:<channel>` | crit | supervisor | 10 tries (5 min) waiting on another bot's lock; nothing of ours is running. Find the other process or stale holder. |
+| `sup-flatten-stuck:<channel>` | crit | supervisor | FLATTEN pending and the bot exited 0 three times without writing `logs/flattened-<channel>.json`. Positions may be open: check the venue by hand. |
+| `unit-failed` | crit | systemd | `lbot-notify@` ran: a unit hit its start limit or died (Linux). The bot is down. |
 | `sup-quiet:<channel>` | warn | supervisor | Bot log silent (5 min, pair 2 min); bot killed and restarted. A hung bot or a sleeping host. |
 | `sup-exit:<channel>` | info | supervisor | Supervisor exited (reason in the text: STOP, deadline, clean exit, flatten done). |
 | `sup-crashed` | crit | supervisor | The supervisor itself crashed; see `logs/supervisor-crash.log`. Nothing restarts the bot. |
@@ -100,13 +103,15 @@ Levels: **info** = FYI, **warn** = look today, **crit** = look now.
 
 | Topic | Rule |
 |---|---|
-| `--hours` | An **absolute deadline** fixed once when the supervisor starts. Each crash restart passes only the remaining hours; when time is up the supervisor exits 0. To extend a run, stop it and start a new supervisor with the new `--hours`. |
+| `--hours` | An **absolute deadline** (FLATTEN pending past it still starts the bot, with no `--hours`) fixed once when the supervisor starts. Each crash restart passes only the remaining hours; when time is up the supervisor exits 0. To extend a run, stop it and start a new supervisor with the new `--hours`. |
 | Crash restart | 30 s after a crash (pair: 5 s after a quiet-log kill). 3 restarts within an hour = crit `sup-crashloop`. |
 | Exit 0 | Clean stop: supervisor exits. |
 | Exit 2 | Config/key problem: crit alert, supervisor exits, never loops on a bad config. |
 | `STOP` file (repo root) | Never start a bot. MM bot: stops. Pair bot: cancels resting orders, **positions stay open**. |
 | `FLATTEN` file (repo root) | The bot closes every position, writes `logs/flattened-<channel>.json` (`{"t": epoch}`) and exits 0. While FLATTEN exists the supervisor keeps restarting the bot, even if STOP exists, until that marker's `t` is newer than FLATTEN's modified time; then it stays down and logs it. |
 | After a flatten | Delete `FLATTEN` and `STOP` yourself before the next start. An old marker never counts for a new FLATTEN: a FLATTEN file newer than the marker is "not done", so the bot flattens again. |
+| Kill-file names | The market maker's supervisor reads `risk.kill_file` / `risk.flatten_file` from the config; the pair bot's are fixed `STOP` / `FLATTEN`. |
+| `run_trend.py` | No supervisor, no alerts wiring: trend is parked. |
 | Heartbeat | Sent by the bot, not the supervisor, so a dead bot behind a live supervisor looks dead. |
 
 ## d) Always-on host
@@ -114,7 +119,7 @@ Levels: **info** = FYI, **warn** = look today, **crit** = look now.
 | Host | Kit |
 |---|---|
 | Linux VPS (about $12/month, 2 GB) | [deploy/linux/README.md](../deploy/linux/README.md): `install.sh`, systemd units `lbot-mm@<mode>` and `lbot-dn@<name>` |
-| Windows VPS (about $22-44/month) | [deploy/windows/README.md](../deploy/windows/README.md): the same `.lnk` shortcuts started by Explorer, at logon via `--startup` (no Task Scheduler) |
+| Windows VPS (about $22-44/month) | [deploy/windows/README.md](../deploy/windows/README.md): the same `.lnk` shortcuts started by Explorer, paper ones at logon via `--startup` (live only with `--startup-live`) (no Task Scheduler) |
 
 - A Singapore-region host keeps the IP location the venues see the same as today. Another region changes it, and eligibility is your call.
 - **Never run the same live bot on two machines** (mutexes and lock files do not span machines; two instances on one key fight each other). Stop the old one first (`MOVING.md`).

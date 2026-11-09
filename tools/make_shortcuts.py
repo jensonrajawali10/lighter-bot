@@ -7,7 +7,7 @@
     lbot-carry-monitor.lnk  pythonw tools/carry_monitor.py --loop    (--carry; read-only funding monitor)
 
 Usage:  .venv\\Scripts\\python.exe tools\\make_shortcuts.py [--paper-hours 2.5] [--startup]
---startup also copies each created shortcut into the user's Startup folder, so Explorer starts it at logon
+--startup also copies each created PAPER shortcut (testnet/live only with --startup-live) into the user's Startup folder, so Explorer starts it at logon
 (Windows VPS: see deploy/windows/README.md; never Task Scheduler). Windows only; Linux uses deploy/linux/.
 Then start one through Explorer:  explorer.exe lbot-paper.lnk   (or double-click it).
 The shortcut is created with the Windows Script Host COM object through plain PowerShell (no
@@ -38,6 +38,14 @@ def to_startup(lnk: Path) -> Path:
     return Path(shutil.copy2(lnk, d / lnk.name))
 
 
+def want_startup(args: str, startup: bool, startup_live: bool) -> bool:
+    """--startup never copies a testnet or live shortcut (a real-money supervisor launching at every logon) unless
+    --startup-live is also given."""
+    if not startup:
+        return False
+    return startup_live or not ("--mode live" in args or "--mode testnet" in args)
+
+
 def make(name: str, args: str, startup: bool = False) -> Path:
     if sys.platform != "win32":
         raise SystemExit("make_shortcuts.py creates Windows .lnk files; on Linux use deploy/linux/README.md")
@@ -61,7 +69,9 @@ def main() -> int:
                     help="extra testnet shortcut lbot-testnet-<stem>.lnk for this config (e.g. TxFlow testnet)")
     ap.add_argument("--trend-weeks", type=float, default=None, help="only lbot-trend-paper.lnk (run_trend.py)")
     ap.add_argument("--carry", action="store_true", help="only lbot-carry-monitor.lnk (tools/carry_monitor.py --loop)")
-    ap.add_argument("--startup", action="store_true", help="also copy each shortcut into the Startup folder")
+    ap.add_argument("--startup", action="store_true",
+                    help="also copy each PAPER shortcut into the Startup folder (testnet/live are skipped)")
+    ap.add_argument("--startup-live", action="store_true", help="with --startup: include testnet and live shortcuts")
     a = ap.parse_args()
     if a.trend_weeks or a.carry:
         jobs = []
@@ -70,7 +80,7 @@ def main() -> int:
         if a.carry:
             jobs.append(("lbot-carry-monitor", f'"{ROOT / "tools" / "carry_monitor.py"}" --loop'))
         for name, args in jobs:
-            print("created", make(name, args, a.startup))
+            print("created", make(name, args, want_startup(args, a.startup, a.startup_live)))
         return 0
     run = str(ROOT / "run_bot.py")
     paper = f'"{run}" --mode paper' + (f" --hours {a.paper_hours}" if a.paper_hours else "")
@@ -81,7 +91,7 @@ def main() -> int:
         jobs = [(f"lbot-testnet-{Path(a.testnet_config).stem}",
                  f'"{run}" --mode testnet --config "{a.testnet_config}"')]
     for name, args in jobs:
-        print("created", make(name, args, a.startup))
+        print("created", make(name, args, want_startup(args, a.startup, a.startup_live)))
     return 0
 
 

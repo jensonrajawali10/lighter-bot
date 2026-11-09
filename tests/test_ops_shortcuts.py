@@ -21,3 +21,12 @@ def test_make_refuses_off_windows(monkeypatch):
     monkeypatch.setattr(make_shortcuts.sys, "platform", "linux")
     with pytest.raises(SystemExit, match="deploy/linux"):
         make_shortcuts.make("x", "y")
+
+
+def test_startup_skips_live_and_testnet_unless_startup_live():
+    w = make_shortcuts.want_startup
+    assert w('"run_bot.py" --mode paper', True, False) is True
+    assert w('"run_bot.py" --mode live', True, False) is False
+    assert w('"run_dn.py" --mode testnet --config x', True, False) is False
+    assert w('"run_bot.py" --mode live', True, True) is True
+    assert w('"run_bot.py" --mode paper', False, True) is False

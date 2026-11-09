@@ -22,7 +22,7 @@ from . import singleton
 from .config import Creds, check_creds_match, check_live_gate, install_secret_filter
 from .console import Console
 from .engine import Engine
-from .envs import Env, EnvError, get_env
+from .envs import ConnectivityError, Env, EnvError, get_env
 from .journal import Journal
 from .marketdata import LighterFeed, Rest, load_specs
 from .paper import PaperExchange
@@ -228,7 +228,7 @@ class App:
         self.tasks = [asyncio.create_task(self.feed.run(), name="feed")]
         self.tasks += [asyncio.create_task(s.run(), name=f"ref-{s.name}") for s in self.sources]
         if not await self.feed.wait_ready(40.0):
-            raise EnvError("order books did not arrive within 40 s; check connectivity")
+            raise ConnectivityError("order books did not arrive within 40 s; check connectivity")
         log.info("market data ready for %s on %s (%s)", list(self.specs), self.cfg["env"], self.mode)
         for eng in self.engines.values():
             self.tasks.append(asyncio.create_task(eng.run(), name=f"engine-{eng.name}"))

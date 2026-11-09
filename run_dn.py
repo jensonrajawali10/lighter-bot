@@ -32,8 +32,11 @@ def main() -> int:
     (ROOT / "logs").mkdir(exist_ok=True)
     from lbot.dn_app import DN_BOT, DN_SUPERVISOR
     from lbot.strategies import dn_config as dncfg
+    flat_to = 120.0
     try:
-        channel = dncfg.channel(mode, dncfg.load_dn_config(a.config))
+        _cfg = dncfg.load_dn_config(a.config)
+        channel = dncfg.channel(mode, _cfg)
+        flat_to = float(_cfg["dn"]["exit"]["flatten_timeout_s"])
     except Exception:                                    # the bot itself will report the config problem
         channel = f"dn-{mode}"
     run_bot.BOT_LOG = ROOT / "logs" / f"bot-{channel}.log"
@@ -54,6 +57,7 @@ def main() -> int:
     # a hung pair bot left TxFlow orders (no expiry) unwatched: restart it after 5 s, not 30
     return run_bot.run_loop(label=channel, mode=mode, channel=channel, build_cmd=build, hours=a.hours,
                             bot_mutex=DN_BOT[mode] if mode != "paper" else None, quiet_restart_s=5,
+                            flatten_timeout_s=flat_to,
                             bot_kind="pair bot")
 
 

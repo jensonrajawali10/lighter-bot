@@ -1,0 +1,15 @@
+# Started by OnFailure= of lbot-mm@ / lbot-dn@: sends one crit alert through the ALERT_* destinations in .env.
+# %I = the failed unit's name (unescaped). Needs no keys: only the alert destinations.
+[Unit]
+Description=alert: %I failed
+
+[Service]
+Type=oneshot
+User=lbot
+Group=lbot
+WorkingDirectory=/opt/lighter-bot
+ExecStart=/opt/lighter-bot/.venv/bin/python -m lbot.alerts notify --level crit --key unit-failed --channel systemd --text "systemd unit %I failed or hit its start limit; the bot is DOWN and will not restart by itself"
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true

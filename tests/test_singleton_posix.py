@@ -36,7 +36,7 @@ SHIM = textwrap.dedent('''
 
 @pytest.fixture
 def posix_env(tmp_path, monkeypatch):
-    monkeypatch.setenv("LBOT_RUN_DIR", str(tmp_path / "run"))
+    monkeypatch.setattr(singleton, "RUN_DIR", tmp_path / "run")
     if sys.platform == "win32":
         exec(SHIM, {})
         yield tmp_path
@@ -50,7 +50,10 @@ def child_code(name: str, hold: bool) -> str:
     return pre + textwrap.dedent(f'''
         import sys, time
         sys.path.insert(0, {str(ROOT)!r})
+        import os
+        from pathlib import Path
         from lbot import singleton
+        singleton.RUN_DIR = Path(os.environ["LBOT_TEST_RUN_DIR"])
         ok = singleton._posix_acquire({name!r}, True)
         print("ACQ", ok, flush=True)
         if ok and {hold!r}:
@@ -58,13 +61,16 @@ def child_code(name: str, hold: bool) -> str:
     ''')
 
 
-def test_lock_paths_are_sanitised_and_under_runtime_dir(monkeypatch, tmp_path):
-    monkeypatch.setenv("LBOT_RUN_DIR", str(tmp_path))
+def test_lock_paths_are_sanitised_and_independent_of_the_environment(monkeypatch, tmp_path):
+    monkeypatch.setattr(singleton, "RUN_DIR", tmp_path)
     p = singleton.lock_path("Global\\lbot-live-bot")
     assert p.parent == tmp_path and p.name == "Global_lbot-live-bot.lock"
-    monkeypatch.delenv("LBOT_RUN_DIR")
-    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "x"))
-    assert singleton.runtime_dir() == tmp_path / "x" / "lbot"
+    monkeypatch.setattr(singleton, "RUN_DIR", None)
+    before = singleton.runtime_dir()
+    monkeypatch.setenv("LBOT_RUN_DIR", str(tmp_path / "x"))
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "y"))
+    assert singleton.runtime_dir() == before                         # the environment is never consulted
+    assert str(before).replace("\\", "/") in ("/run/lock/lbot", "/tmp/lbot-locks")
 
 
 def test_same_process_second_acquire_fails_and_held_elsewhere(posix_env):
@@ -78,7 +84,7 @@ def test_same_process_second_acquire_fails_and_held_elsewhere(posix_env):
 
 def test_lock_is_held_across_processes_and_freed_when_it_dies(posix_env):
     name = f"Global\\lbot-test-{uuid.uuid4().hex}"
-    env = {**__import__("os").environ, "LBOT_RUN_DIR": str(posix_env / "run")}
+    env = {**__import__("os").environ, "LBOT_TEST_RUN_DIR": str(posix_env / "run")}
     holder = subprocess.Popen([sys.executable, "-c", child_code(name, True)], stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, text=True, env=env)
     try:
@@ -97,7 +103,7 @@ def test_lock_is_held_across_processes_and_freed_when_it_dies(posix_env):
 def test_unwritable_runtime_dir_fails_closed_only_when_asked(monkeypatch, tmp_path):
     blocker = tmp_path / "file"
     blocker.write_text("x")
-    monkeypatch.setenv("LBOT_RUN_DIR", str(blocker / "sub"))        # a path under a file: cannot be created
+    monkeypatch.setattr(singleton, "RUN_DIR", blocker / "sub")      # a path under a file: cannot be created
     if sys.platform == "win32":
         exec(SHIM, {})
     try:
