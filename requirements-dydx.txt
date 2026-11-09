@@ -1,0 +1,5 @@
+# dYdX v4 order client: install ONLY on the trading host / in CI (an ephemeral runner), never by Claude on the laptop.
+# SUPPLY CHAIN: PyPI advisory GHSA-4f84-67cv-qrv3: release 1.1.5.post1 was published from a compromised account and
+# contains malicious code. Pin exactly 1.1.6 and never install 1.1.5.post1. Verify with `pip download` + hash
+# review before the first install on a machine that holds a trader key.
+dydx-v4-client==1.1.6
