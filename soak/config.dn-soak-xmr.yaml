@@ -1,0 +1,54 @@
+# SOAK, final code: the XMR premium pair (short dYdX v4 / long Lighter mainnet), PAPER against the live books. Copied
+# from config.dn-xmr.example.yaml; every live flag stays false.
+# XMR premium (27 Oct 2026): SHORT XMR on dYdX v4 (funding set by its thin book, no interest floor: 75-100% APR for
+# months) / LONG XMR on Lighter mainnet (market 77, 0/0 fees). research\recheck-top-setups.md (Claim A) and
+# research\setup-funding-arb.md; backtest: backtest-data\xmr-premium-2026-10-27 (README: W168 / M10 / N48, 1.5x,
+# $1,000 a leg). PAPER ONLY: there is no dYdX order adapter, and live will also need `dydx.eligibility_confirmed` +
+# `dydx.eligibility_reference`, which only Jenson sets after reading dYdX's restricted-region clause
+# (setup-funding-arb.md section 6).
+mode: paper
+markets: [XMR]
+capital_usd: 767              # dYdX collateral: $1,000 a leg at 1.5x + 15% buffer (the backtest's sizing)
+dydx: {eligibility_confirmed: false, eligibility_reference: ""}
+risk:
+  max_order_usd: 300          # one IOC slice
+  daily_loss_usd: 30
+  max_dev_bps: 150            # dYdX XMR books are 6-127 bps wide
+  max_spread_bps: 60          # no taker entry while the dYdX book is wider than this (the gate's book guards)
+  unwind: {max_slippage_bps: 80}
+dn:
+  primary_env: dydx
+  hedge_env: mainnet          # Lighter mainnet
+  hedge_capital_usd: 767
+  leverage: {primary: 1.5, hedge: 1.5}   # backtest: 1.5x and 2x earn the same; 3x was liquidated 6 times in 324
+                                         # 90-day starts, 2x without top-ups in 48% of them
+  notional_usd: 1000
+  alloc: {mode: carry, min_weight: 0.0, max_weight: 1.0}
+  turnover: hold              # min hold 8 h, no scheduled re-weighting: held for weeks
+  carry:
+    directions: [-1]          # only short dYdX / long Lighter (the premium side)
+    tau_h: 84                 # ~ a 168 h trailing mean (W168)
+    seed_h: 336               # start the EMAs from 2 weeks of settled hourly funding, not from the first poll
+    horizon_h: 336            # an entry must pay its round trip within 2 weeks ...
+    entry_margin_pct_h: 0.0011    # ... plus 10% APR (M10)
+    entry_confirm_h: 6
+    exit_below_pct_h: 0.0021  # out once the premium has stayed under the round-trip-equivalent level ...
+    flip_confirm_h: 48        # ... for 48 h (N48), past the min hold
+    exit_shortfall_pct: 0.096 # ... or sooner once the carry given up under it, summed over the hours, reaches 0.096%
+                              # (backtest 6b: free in normal times, out 11-20 h sooner when dYdX charges the short)
+    exit_tau_h: null          # the level runs on the 84 h EMA (a 24 h one cost $11 a month in the backtest)
+    reentry_cooldown_h: 12
+  costs_bps: {primary: 30, hedge_slip: 2.6, legging: 2.0, hedge_taker_share: 1.0}   # dYdX taker 5 + half spread
+  entry:
+    mode: taker
+    taker_slip_bps: 40        # an IOC's limit: at most this far through the touch
+    taker_depth_frac: 0.5     # a slice takes at most half the size quoted ...
+    taker_touch_bps: 5        # ... within 5 bps of the touch (the ~$3k bid that sets the premium)
+    taker_gap_s: 10           # slices on one market at least 10 s apart, so those quotes can refill
+    slice_usd: 250
+    basis_band_bps: 500
+  hedge: {mode: taker, slip_bps: 10, max_spread_bps: 20}
+  mmr: {primary: 0.10, hedge: 0.06}
+  outage: {feed_silent_s: 20, book_stale_s: 30}     # live 27 Oct (5 min): both XMR books update at least every
+                                                     # 1.2 s; the dYdX feed reconnects after 60 s of silence
+  budget: {weekly_cost_usd: 10}

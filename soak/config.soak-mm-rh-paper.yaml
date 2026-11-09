@@ -1,0 +1,11 @@
+# SOAK, final code: lbot market maker on Lighter-RH perps, PAPER against the live public books (nothing is signed or
+# sent). The pilot's own settings from config.example.yaml (w5_all_g1, $500, 2x, $200/$400 caps, $150 orders,
+# $15 daily stop), one variant, so the soak measures the configuration that would go live.
+mode: paper
+env: rh
+capital_usd: 500
+markets: [BTC, ETH, SOL]
+risk: {leverage_cap: 2.0, max_inventory_usd: 200, max_gross_usd: 400, max_order_usd: 150, daily_loss_usd: 15}
+quote: {half_spread_bps: 5.0, size_usd: 80, fast_move_bps: 1.0, flow_k: 3.0, post_fill_bps: 3.0, post_fill_s: 5.0}
+limits: {min_batch_gap_s: 1.0}
+paper: {tag: soak}

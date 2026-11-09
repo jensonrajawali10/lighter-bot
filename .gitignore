@@ -20,3 +20,6 @@ data/cache/
 # research: raw caches stay local (500+ MB); result tables are tracked
 research/data/*
 !research/data/results/
+
+# soak configs (paper, no keys) are tracked on purpose: the evidence must say exactly what ran
+!/soak/*.yaml

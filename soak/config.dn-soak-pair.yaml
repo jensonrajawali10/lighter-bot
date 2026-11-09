@@ -1,0 +1,16 @@
+# SOAK, final code: delta-neutral pair TxFlow + Lighter-RH, PAPER against the live books, $250 a venue, with the
+# calibrated cost model (docs/delta-neutral-costs.md). Copied from config.dn-paper.example.yaml.
+mode: paper
+env: txflow
+live: false
+capital_usd: 250
+dn:
+  hedge_env: rh
+  hedge_capital_usd: 250
+  leverage: {txflow: 10, hedge: 10}   # 72 h: 10x had the lowest cost per TxFlow point (one entry, small sample)
+  hedge: {mode: taker}                # IOC hedges at once: same cost as maker-first (5.1 vs 5.0 bps per $), hedged in
+                                      # 0.5 s instead of 11-16 s (Lighter-RH charges no taker fee)
+  costs_bps: {legging: 3.2, hedge_taker_share: 0.8}   # CALIBRATED (docs/delta-neutral-costs.md, 9 Nov 2026): realized one-way
+                                      # cost 5.1 bps, 95% CI 4.0-6.3 (n=164 trade clusters, both hedge modes). Model (taker
+                                      # hedges): 1.5 TxFlow maker + 0.5 IOC slip + 3.2 legging = 5.2 bps (maker_first with
+                                      # share 0.8: 5.1); the entry bar is 2 x 5.2 / 72 h = 0.00144 %/h. `lbot.dn check` refuses testnet/live below 4.0 bps

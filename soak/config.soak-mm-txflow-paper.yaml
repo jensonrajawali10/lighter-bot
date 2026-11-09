@@ -1,0 +1,11 @@
+# SOAK, final code: lbot market maker on TxFlow perps, PAPER against TxFlow mainnet public data (POST /info + /ws reads
+# only; nothing is signed or sent). Same pilot settings as the Lighter-RH soak; TxFlow VIP0 fees (maker 1.5 bps,
+# taker 4.5 bps) are charged in paper.
+mode: paper
+env: txflow
+capital_usd: 500
+markets: [BTC, ETH, SOL]
+risk: {leverage_cap: 2.0, max_inventory_usd: 200, max_gross_usd: 400, max_order_usd: 150, daily_loss_usd: 15}
+quote: {half_spread_bps: 5.0, size_usd: 80, fast_move_bps: 1.0, flow_k: 3.0, post_fill_bps: 3.0, post_fill_s: 5.0}
+limits: {requests_per_min: 300, reserve: 30, min_batch_gap_s: 1.0}
+paper: {tag: soak}
