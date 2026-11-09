@@ -1,4 +1,8 @@
-# Moving the bots to another laptop
+# Moving the bots to another laptop (or to an always-on host)
+
+For an always-on machine instead of a second laptop, prefer a Linux VPS: follow [deploy/linux/README.md](deploy/linux/README.md)
+(or [deploy/windows/README.md](deploy/windows/README.md)) and use this file for the stop-old / start-new order and the
+run restarts. Alerts and the dead-man heartbeat are in [docs/ops-alerts.md](docs/ops-alerts.md).
 
 The code, the run configs and the paper-run logs all travel through GitHub
 (`github.com/jensonrajawali10/lighter-bot`, private). The configs and logs live as a gzipped snapshot in
@@ -9,7 +13,7 @@ adapter and the delta-neutral pair bot (`run_dn.py`) are all in this one repo.
 
 | What | Why |
 |---|---|
-| `.env` | Holds keys. Make a new one on the new laptop yourself (paper runs need none) |
+| `.env` | Holds keys and the `ALERT_*` lines (heartbeat URL, Telegram token and chat id: names in `.env.example`). You create it on the new machine yourself (paper runs need no keys); the `ALERT_*` lines travel with it, so re-enter them and run `python -m lbot.alerts test` there |
 | `logs/orderflow-*` (2.6 GB raw) | The order-flow test is over; its results are in `research/` |
 | `state/` | Empty for paper runs, which start flat every time |
 | `*.lnk` shortcuts | They hold this laptop's paths; step 6 rebuilds them |
@@ -19,7 +23,9 @@ adapter and the delta-neutral pair bot (`run_dn.py`) are all in this one repo.
 
 - Never run the same bot on both laptops. A paper run would write the same logs twice; a live bot would fight
   itself on the exchange.
-- Stop on the old laptop first, start on the new one second.
+- Stop on the old laptop first, start on the new one second. A **live** bot must be stopped on the old machine
+  (`STOP`, or `FLATTEN` if it should close positions) and confirmed gone before the new machine starts it: the
+  mutexes and lock files do not span machines, and two live instances on one key fight each other.
 
 ## On the old laptop
 
@@ -29,7 +35,11 @@ adapter and the delta-neutral pair bot (`run_dn.py`) are all in this one repo.
    New-Item -ItemType File STOP
    ```
 
-   With `STOP` in place no supervisor starts a bot again. Then list the bot processes, check the list, and end them
+   With `STOP` in place no supervisor starts a bot again. What a bot does on STOP: the market maker stops; the pair
+   bot cancels its resting orders on both venues and **leaves positions open**. To close positions instead (live), create
+   an empty `FLATTEN` file: the bot closes everything, writes `logslattened-<channel>.json` and exits 0, and the
+   supervisor stays down once that file is newer than `FLATTEN` (it keeps restarting the bot until then, even if `STOP`
+   exists). Wait for `flatten:done` (or the marker file) before moving on. Then list the bot processes, check the list, and end them
    (all paper runs: nothing is on an exchange):
 
    ```powershell
@@ -61,7 +71,7 @@ adapter and the delta-neutral pair bot (`run_dn.py`) are all in this one repo.
    cd lighter-bot
    ```
 
-4. **Set up Python and run the tests** (about 550 offline tests, about 5 minutes):
+4. **Set up Python and run the tests** (about 750 offline tests, several minutes):
 
    ```powershell
    py -3.12 -m venv .venv
@@ -93,6 +103,9 @@ adapter and the delta-neutral pair bot (`run_dn.py`) are all in this one repo.
    | LIT spot, 12 days (`paper-mainnet-litspot12dlat`) | 7 Nov 23:15 | `.venv\Scripts\python.exe tools\make_shortcuts.py --paper-hours <H> --paper-config config.litspot12dlat-paper.yaml` | `explorer.exe lbot-paper-config.litspot12dlat-paper.lnk` |
    | Carry monitor (read-only, hourly) | none | `.venv\Scripts\python.exe tools\make_shortcuts.py --carry` | `explorer.exe lbot-carry-monitor.lnk` |
 
+   `--hours` is now an absolute deadline: the supervisor fixes it once at start and gives every crash restart only the
+   remaining hours, so restarts no longer push the end out. It does not survive stopping the supervisor: to restart
+   a run on another machine, rebuild the shortcut with `hours-until` as above (a new supervisor, a new deadline).
    Skip a run whose planned end has passed. A restarted paper run opens its positions again from flat, so the
    XMR pair pays its entry costs once more (this already happened at each laptop sleep).
 
