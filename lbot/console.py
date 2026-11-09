@@ -8,13 +8,14 @@
   kill | pause               pause + cancel every resting order
   resume                     clear a pause / rate halt (NOT the daily-loss halt, NOT the STOP file)
   flatten                    pause + reduce-only exit of every position
+  exit                       clean exit: flatten first when exit.flatten_on_exit is on (testnet/live default), then stop
   quote off|on <MARKET>      stop / restart quoting one market
   rebase <USD>               after YOU moved money (deposit +, withdrawal -): today's start equity moves by it
   engine <name> <command>    address one paper variant (default: the first engine)
   help
 
 (Adapted from predictions-cup-bot: same file channel, same heartbeat, new command set.) The channel
-never touches the STOP file: STOP halts the bot whatever is typed here.
+never touches the STOP / FLATTEN files: they halt the bot whatever is typed here.
 """
 from __future__ import annotations
 
@@ -236,6 +237,12 @@ async def handle(app, line: str) -> str:
         eng.risk.paused = "flatten from console"
         eng.risk.flatten = True
         return "paused: cancel-all, then reduce-only exits of every position, from the next tick (watch `pos`)"
+    if cmd == "exit":
+        app.request_clean_exit("console")
+        from .config import flatten_on_exit
+        return ("clean exit requested: " + ("flattening every position first, then stopping"
+                                            if flatten_on_exit(app.cfg, app.mode)
+                                            else "cancelling every order and stopping (positions are kept)"))
     if cmd == "rebase":
         try:
             amount = float(args[0]) if args else None

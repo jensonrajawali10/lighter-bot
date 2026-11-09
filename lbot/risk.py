@@ -3,7 +3,9 @@
 Every Place/Modify an exchange will ever see went through RiskManager.approve(). Cancels are always
 approved (they only reduce risk). Halts:
 
-  STOP file      hard stop: no new orders of any kind, everything resting is cancelled
+  FLATTEN file   flatten-only: no new risk, everything resting is cancelled, every position is closed with
+                 reduce-only orders (the engine does that and then exits 0); beats STOP
+  STOP file      hard stop: no new orders of any kind, everything resting is cancelled, positions are kept
   paused         console `kill`: same as STOP until `resume`
   daily loss     equity fell `daily_loss_usd` below the 00:00-UTC equity: cancel, optionally flatten
                  with reduce-only orders; survives restarts (start-of-day equity is persisted) and
@@ -148,8 +150,13 @@ class RiskManager:
     def stop_file(self) -> bool:
         return (self.root / self.p["kill_file"]).exists()
 
+    def flatten_file(self) -> bool:
+        return (self.root / self.p.get("flatten_file", "FLATTEN")).exists()
+
     def halted(self) -> tuple[str, bool] | None:
         """(reason, reduce_only_allowed) while no new risk may be added, else None."""
+        if self.flatten_file():                   # FLATTEN beats STOP: a position must be able to leave
+            return "FLATTEN file", True
         if self.stop_file():
             return "STOP file", False
         if self.paused:
@@ -241,6 +248,8 @@ class RiskManager:
         if self._persisted_pause:                 # a human acknowledged it: clear it on disk too
             self._persisted_pause = None
             self._save()
+        if self.flatten_file():
+            return "FLATTEN file still present: delete it first"
         if self.stop_file():
             return "STOP file still present: delete it first"
         if self.loss_halt:
@@ -344,7 +353,14 @@ class RiskManager:
         if guards and not reduce_only:
             raise self._veto(f"guard:{guards[0]}")
         notional = price * size
-        if notional > self.p["max_order_usd"] + 1e-9:
+        # max_order_usd caps ONE ORDER THAT CAN ADD RISK (a typo, a runaway size). A reduce-only IOC (tif "ioc"
+        # is always reduce-only, checked above) is exempt, so a full flatten / unwind of a position larger than
+        # max_order_usd completes in one order instead of being vetoed for ever. Why exempt rather than slice
+        # into <= max_order_usd IOCs: it cannot add risk (the reduce-only check below caps it at |position|, the
+        # slippage limit still prices it), one order is one transaction against the 60/min budget and one
+        # nonce (slices multiply both and leave a half-flat book if the budget or a rate limit stops the
+        # run), and there is no new code path to get wrong.
+        if notional > self.p["max_order_usd"] + 1e-9 and tif != "ioc":
             raise self._veto("max-order-usd")
         fair = v.fair(sym)
         mark = v.mark(sym)

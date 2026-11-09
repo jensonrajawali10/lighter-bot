@@ -25,6 +25,7 @@ class FakeLighter:
         self.sent: list[list[dict]] = []
         self.push = push                         # callable(msg) -> adapter.handle_account_msg
         self.fail_next: list = []                # exceptions / dicts to return from the next send()
+        self.fail_after_apply: list = []         # exceptions raised AFTER the txs landed (a timeout on the reply)
         self.native_cancel_all_works = True
         self.modify_is_total = True
         self.leverage: dict[int, float] = {}
@@ -61,8 +62,10 @@ class FakeLighter:
             u = self._apply(tx)
             if u:
                 updates.append(u)
-        if updates and self.push:
+        if updates and self.push and not self.fail_after_apply:
             self.push({"type": "update/account_all_orders", "orders": {"0": updates}})
+        if self.fail_after_apply:                # the sequencer took the txs, the caller never hears
+            raise self.fail_after_apply.pop(0)
         return {"code": 200, "message": "ok", "tx_hash": [s.tx_hash for s in signed],
                 "predicted_execution_time_ms": 50, "volume_quota_remaining": 1000}
 

@@ -13,7 +13,21 @@ Safety properties (each is tested, see tests/test_lighter_exchange.py):
   * error 52002 (Standard trading limit reached) sets `fatal`, which halts quoting (reduce-only exits
     stay possible);
   * the account WebSocket is the source of truth for fills and order state, a REST poll every
-    `reconcile_s` cross-checks it (positions, equity, orphan orders).
+    `reconcile_s` cross-checks it (positions, equity, orphan orders). After every WebSocket (re)connect,
+    and after a stall (resync()), orders, positions and equity are re-read over REST and the adapter reports
+    itself unhealthy (the engine pulls its quotes) until that read has landed;
+  * the bot cancels only orders it can identify as its own (client index in orders.is_own_cid range). The one
+    exception is the startup sweep (_clear_orphans), which clears every order resting on the bot's own
+    markets, including hand-placed ones (client index 0, cancelled by order index).
+
+Idempotent submits (an order whose send timed out or errored AFTER leaving cannot become a duplicate):
+  * the order is recorded locally as `pending` under its unique cid BEFORE the send and stays there when
+    the outcome is unknown, so the engine never places a second order for that side while it is unresolved;
+  * the nonce is marked dirty and re-read before anything else is signed, so a late-landing tx and its
+    successor can never both execute (the sequencer takes each nonce once);
+  * if the tx did land, the WebSocket/reconcile promotes the pending order to open (same cid); if it did not,
+    reconcile drops the pending record after 30 s and the engine places a NEW cid; if it lands even later,
+    reconcile finds an own-range order it does not know and cancels it as an orphan.
 """
 from __future__ import annotations
 
@@ -30,7 +44,7 @@ from .envs import Env
 from .exchange import Exchange, OpResult, SubmitReport
 from .marketdata import LighterFeed, Rest
 from .markets import MarketSpec
-from .orders import (Approved, Cancel, CancelAll, Fill, LiveOrder, Modify, Place)
+from .orders import (Approved, Cancel, CancelAll, Fill, LiveOrder, Modify, Place, is_own_cid)
 from .positions import PositionBook
 from .ratelimit import SlidingWindow
 from .signer_port import SendError, SignError, Signed, SignerPort
@@ -79,6 +93,11 @@ class LighterExchange(Exchange):
         self.positions: dict[str, float] = {s: 0.0 for s in specs}
         self.liq_price: dict[str, float] = {}
         self.rest_equity: float | None = None
+        self.mark_max_age_s = 300.0                   # a last-trusted mid older than this no longer counts
+        self._mark_cache: dict[str, tuple[float, float]] = {}      # sym -> (last trusted mid, when)
+        self._resync_pending = True                   # unhealthy until orders/positions/equity were re-read
+        self._resync_task: asyncio.Task | None = None
+        self._unknown_seen: set[int] = set()          # foreign orders already logged
         self._rest_mark: dict[str, float] = {}
         self._rest_pos: dict[str, float] = {}
         self._rest_at = 0.0
@@ -129,6 +148,7 @@ class LighterExchange(Exchange):
                  self.l1_hint, self.rest_equity)
         await self._clear_orphans()
         await self._ensure_leverage(acct)
+        self._resync_pending = False                     # start() just read the account and the orders over REST
         if not background:
             self._ws_connected = True
             self._first_snapshot.set()
@@ -142,10 +162,11 @@ class LighterExchange(Exchange):
 
     async def stop(self) -> None:
         self._stop = True
-        for t in (self._ws_task, self._poll_task):
+        for t in (self._ws_task, self._poll_task, self._resync_task):
             if t:
                 t.cancel()
-        await asyncio.gather(*(t for t in (self._ws_task, self._poll_task) if t), return_exceptions=True)
+        await asyncio.gather(*(t for t in (self._ws_task, self._poll_task, self._resync_task) if t),
+                             return_exceptions=True)
         if self.signer is not None:
             await self.signer.close()
 
@@ -159,16 +180,39 @@ class LighterExchange(Exchange):
     def pos_units(self, sym: str) -> float:
         return self.positions.get(sym, 0.0)
 
+    def _mark(self, sym: str) -> float | None:
+        """Live mid, else the last trusted mid if it is at most mark_max_age_s old, else None."""
+        bk = self.feed.books.get(sym)
+        m = bk.mid if bk is not None else None
+        now = self.clock()
+        if m:
+            self._mark_cache[sym] = (m, now)
+            return m
+        c = self._mark_cache.get(sym)
+        return c[0] if c is not None and now - c[1] <= self.mark_max_age_s else None
+
+    def marks_missing(self) -> list[str]:
+        """Markets with a position whose price move since the last REST poll cannot be adjusted for (no live or
+        recent mark, or no mark at poll time): equity() is then not a number a loss halt may act on."""
+        out = []
+        for s, p0 in self._rest_pos.items():
+            if p0 and (s not in self._rest_mark or self._mark(s) is None):
+                out.append(s)
+        for s, q, px in self._fills_since_poll:
+            if q and self._mark(s) is None and s not in out:
+                out.append(s)
+        return out
+
     def equity(self) -> float | None:
         if self.rest_equity is None:
             return None
         adj = 0.0
         for s, p0 in self._rest_pos.items():
-            m0, m1 = self._rest_mark.get(s), self.feed.books[s].mid if s in self.feed.books else None
+            m0, m1 = self._rest_mark.get(s), self._mark(s)
             if m0 and m1 and p0:
                 adj += p0 * (m1 - m0)
         for s, q, px in self._fills_since_poll:          # a fill since the poll: cash moved at px, mark at mid
-            m1 = self.feed.books[s].mid if s in self.feed.books else None
+            m1 = self._mark(s)
             if m1:
                 adj += q * (m1 - px)
         return self.rest_equity + adj
@@ -180,7 +224,8 @@ class LighterExchange(Exchange):
         return abs(m - lp) / m * 100.0
 
     def healthy(self) -> bool:
-        return self._ws_connected and self.clock() - self._rest_at < 120 and self.fatal is None
+        return (self._ws_connected and not self._resync_pending and self.clock() - self._rest_at < 120
+                and self.fatal is None)
 
     # ------------------------------------------------------------------ nonce
     async def _fetch_nonce(self) -> int:
@@ -448,7 +493,9 @@ class LighterExchange(Exchange):
         accts = d.get("accounts") or []
         return accts[0] if accts else None
 
-    def _ingest_account(self, acct: dict) -> None:
+    def _ingest_account(self, acct: dict, force: bool = False) -> None:
+        """Take the REST account as the venue's truth. force=True (after a reconnect or a stall) makes REST win
+        the position at once instead of after a second disagreeing poll."""
         eq = acct.get("total_asset_value")
         if eq is None:
             eq = acct.get("collateral")
@@ -463,7 +510,7 @@ class LighterExchange(Exchange):
             sign = int(p.get("sign", 1) or 1)
             units = _f(p.get("position")) * (1 if sign >= 0 else -1)
             self._rest_pos[sym] = units
-            m = self.feed.books[sym].mid
+            m = self._mark(sym)
             if m:
                 self._rest_mark[sym] = m
             lp = _f(p.get("liquidation_price"))
@@ -471,19 +518,19 @@ class LighterExchange(Exchange):
                 self.liq_price[sym] = lp
             else:
                 self.liq_price.pop(sym, None)
-            self._adopt_rest_position(sym, units)
+            self._adopt_rest_position(sym, units, force)
         for s in self.specs:
             if s not in self._rest_pos:
-                self._adopt_rest_position(s, 0.0)    # REST lists every market with a position
+                self._adopt_rest_position(s, 0.0, force)    # REST lists every market with a position
 
-    def _adopt_rest_position(self, sym: str, units: float) -> None:
+    def _adopt_rest_position(self, sym: str, units: float, force: bool = False) -> None:
         """The WebSocket is faster than REST, so one disagreement can just be REST lagging a fill; a
         second one in a row (a poll later) means our view is wrong and REST wins."""
         if abs(self.positions.get(sym, 0.0) - units) > self.specs[sym].step * 1.5:
             self._mismatch[sym] = self._mismatch.get(sym, 0) + 1
             log.warning("position mismatch %s: ws %.6f vs rest %.6f (%d)", sym, self.positions.get(sym, 0.0),
                         units, self._mismatch[sym])
-            if self._mismatch[sym] >= 2 or not self._first_snapshot.is_set():
+            if force or self._mismatch[sym] >= 2 or not self._first_snapshot.is_set():
                 self.positions[sym] = units
                 self._mismatch[sym] = 0
         else:
@@ -500,7 +547,9 @@ class LighterExchange(Exchange):
         return out
 
     async def _clear_orphans(self) -> None:
-        """Start with a clean slate: cancel anything resting from a previous run (by client index)."""
+        """STARTUP SWEEP, the one place that may cancel an order that is not provably ours: start with a clean
+        slate on the bot's own markets, cancelling everything resting (by client index, or by order index for a
+        hand-placed order). Only called once, before the bot quotes. reconcile() never does this."""
         act = await self._active_orders_rest()
         if not act:
             return
@@ -558,11 +607,19 @@ class LighterExchange(Exchange):
             except Exception as e:  # noqa: BLE001
                 log.warning("reconcile failed: %r", e)
 
-    async def reconcile(self) -> None:
-        """REST cross-check: equity, positions, liquidation prices, and orphan / ghost orders."""
+    async def resync(self) -> None:
+        """Re-read account (positions, equity), and active orders over REST, with the venue winning. Used after a
+        stall; the WebSocket reconnect path does the same through _resync_until_ok()."""
+        self._resync_pending = True
+        await self.reconcile(force=True)
+
+    async def reconcile(self, force: bool = False) -> None:
+        """REST cross-check: equity, positions, liquidation prices, and orphan / ghost orders. Only orders whose
+        client index is in our own range (orders.is_own_cid) are ever cancelled here: an order with client index
+        0 (hand-placed) or from someone else's range is none of this bot's business after the startup sweep."""
         acct = await self._get_account()
         if acct:
-            self._ingest_account(acct)
+            self._ingest_account(acct, force=force)
         act = await self._active_orders_rest()
         on_ex = {int(o.get("client_order_index", 0) or 0) or int(o.get("order_index", 0) or 0): o for o in act}
         now = self.clock()
@@ -572,23 +629,55 @@ class LighterExchange(Exchange):
                 lo.price = _f(o.get("price"), lo.price)
                 lo.size = _f(o.get("remaining_base_amount"), lo.size)
                 lo.alt = None
+                lo.status = "open"                       # listed as active: a send whose reply was lost did land
         for cid, lo in list(self.orders.items()):
             if cid not in on_ex and now - lo.modified > 15 and lo.status != "pending":
                 log.warning("order %s (%s) not on the exchange any more: dropping it locally", cid, lo.symbol)
                 self.orders.pop(cid, None)
             elif cid not in on_ex and lo.status == "pending" and now - lo.created > 30:
                 self.orders.pop(cid, None)
-        orphans = [o for cid, o in on_ex.items() if cid not in self.orders]
-        for o in orphans:
+        for key, o in on_ex.items():
+            if key in self.orders:
+                continue
             sym = self.by_id.get(int(o.get("market_index", -1)))
             cid = int(o.get("client_order_index", 0) or 0)
-            if sym:
-                log.warning("orphan order %s on %s: cancelling", cid, sym)
-                self.orders[cid] = LiveOrder(cid, sym, bool(o.get("is_ask")), _f(o.get("price")),
-                                             _f(o.get("remaining_base_amount")), _f(o.get("initial_base_amount")),
-                                             now, now, "open")
-                if await limiter_free(self.limiter):
-                    await self._send_chunk([self._approve(Cancel(sym, cid))], SubmitReport())
+            if sym is None:
+                continue
+            if not is_own_cid(cid):
+                if key not in self._unknown_seen:
+                    self._unknown_seen.add(key)
+                    log.warning("order %s on %s was not placed by this bot (client index %s): leaving it alone",
+                                key, sym, cid)
+                continue
+            log.warning("orphan order %s on %s: cancelling", cid, sym)
+            self.orders[cid] = LiveOrder(cid, sym, bool(o.get("is_ask")), _f(o.get("price")),
+                                         _f(o.get("remaining_base_amount")), _f(o.get("initial_base_amount")),
+                                         now, now, "open")
+            if await limiter_free(self.limiter):
+                await self._send_chunk([self._approve(Cancel(sym, cid))], SubmitReport())
+        self._resync_pending = False
+
+    async def _resync_until_ok(self) -> None:
+        """After a WebSocket (re)connect: REST re-read (orders, positions, equity) until it lands. The adapter
+        stays unhealthy meanwhile, so the engine does not quote on a view the outage may have made wrong."""
+        delay = 1.0
+        while not self._stop and self._resync_pending:
+            try:
+                await self.reconcile(force=True)
+                return
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:  # noqa: BLE001
+                log.warning("resync after reconnect failed (%r); retry in %.0fs", e, delay)
+                await asyncio.sleep(delay)
+                delay = min(delay * 2, 15.0)
+
+    def on_ws_connected(self) -> None:
+        """Called when the account socket (re)connects: mark the view stale and start the REST re-read."""
+        self._ws_connected = True
+        self._resync_pending = True
+        if self._resync_task is None or self._resync_task.done():
+            self._resync_task = asyncio.get_running_loop().create_task(self._resync_until_ok(), name="account-resync")
 
     # ------------------------------------------------------------------ account websocket
     def handle_account_msg(self, msg: dict) -> None:
@@ -681,7 +770,7 @@ class LighterExchange(Exchange):
         while not self._stop:
             try:
                 async with websockets.connect(self.env.ws, max_size=None, ping_interval=None, proxy=None) as ws:
-                    self._ws_connected = True
+                    self.on_ws_connected()
                     backoff = 1.0
                     tok = self.signer.auth_token(7 * 3600)
                     a = self.creds.account_index

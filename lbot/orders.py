@@ -10,6 +10,17 @@ from dataclasses import dataclass, field
 
 _MINT = object()          # held only by risk.py
 
+# Lighter client_order_index: 0 means "none"; the signer (lighter-go txtypes.MaxClientOrderIndex) accepts up to
+# 2**48 - 1. Engine.new_cid issues (ms since 2026-01-01) * 1000, which is above CID_FLOOR from the first hours of
+# 2026 on and reaches the maximum around 2035. An order whose client index is outside [CID_FLOOR, MAX] was not
+# placed by this bot (a hand-placed order has 0), so only the startup sweep ever cancels it.
+CID_FLOOR = 10 ** 10
+MAX_CLIENT_ORDER_INDEX = (1 << 48) - 1
+
+
+def is_own_cid(cid: int) -> bool:
+    return CID_FLOOR <= int(cid) <= MAX_CLIENT_ORDER_INDEX
+
 
 @dataclass(frozen=True)
 class Place:

@@ -59,7 +59,14 @@ class PositionBook:
     def size(self, sym: str) -> float:
         return self.pos[sym].size if sym in self.pos else 0.0
 
+    def missing_marks(self, marks: dict[str, float]) -> list[str]:
+        """Markets with an open position but no mark: net_pnl() silently leaves their unrealized P&L out, so
+        an equity built from these marks is not a number a loss halt may act on."""
+        return [s for s, p in self.pos.items() if abs(p.size) > 1e-12 and not marks.get(s)]
+
     def net_pnl(self, marks: dict[str, float]) -> float:
+        """Realized - fees + unrealized at `marks`. A position without a mark contributes no unrealized P&L:
+        callers that act on the result must check missing_marks() (or pass last-trusted marks)."""
         tot = 0.0
         for s, p in self.pos.items():
             tot += p.realized - p.fees

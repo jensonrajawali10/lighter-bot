@@ -50,6 +50,8 @@ class PaperExchange(Exchange):
         self.clock = clock
         self.mmr = mmr
         self.orders: dict[int, LiveOrder] = {}
+        self.mark_max_age_s = 300.0                 # a last-trusted mark older than this no longer counts
+        self._mark_cache: dict[str, tuple[float, float]] = {}      # sym -> (last trusted mid, when)
         self._pending_mod: dict[int, tuple[float, float, float]] = {}   # cid -> (price, size, at)
         self.book = PositionBook()
         self.fills: list[Fill] = []
@@ -118,7 +120,25 @@ class PaperExchange(Exchange):
         return self.book.size(sym)
 
     def marks(self) -> dict[str, float]:
-        return {s: b.mid for s, b in self.feed.books.items() if b.mid}
+        """Live mids, with the LAST TRUSTED mid (at most mark_max_age_s old) standing in for a market whose book
+        has no mid right now (a feed reconnect, the 00:00 UTC roll): dropping its mark would drop that
+        position's unrealized P&L and read as a loss. Older than that the market is simply missing
+        (marks_missing())."""
+        now = self.clock()
+        out: dict[str, float] = {}
+        for s, b in self.feed.books.items():
+            if b.mid:
+                self._mark_cache[s] = (b.mid, now)
+                out[s] = b.mid
+            else:
+                c = self._mark_cache.get(s)
+                if c is not None and now - c[1] <= self.mark_max_age_s:
+                    out[s] = c[0]
+        return out
+
+    def marks_missing(self) -> list[str]:
+        """Markets holding a position for which no live or recent-enough mark exists."""
+        return self.book.missing_marks(self.marks())
 
     def equity(self) -> float | None:
         return self.capital + self.book.net_pnl(self.marks())

@@ -186,7 +186,9 @@ async def test_daily_loss_halts_cancels_and_flattens(feed, cfg, clock):
     await settle(eng, clock, feed, 25)
     eng.ex.book.apply(Fill("BTC", False, 80000.0, 100.0 / 80000.0, clock.t, 0))
     eng.ex.capital -= 20.0                          # a 20 USD loss: past the 15 USD limit
-    await settle(eng, clock, feed, 40)
+    await settle(eng, clock, feed, 40)              # 8 s: the loss has not yet held risk.loss_confirm_s (20 s)
+    assert eng.risk.halted() is None
+    await settle(eng, clock, feed, 140)
     h = eng.risk.halted()
     assert h and "daily loss" in h[0]
     assert eng.live_orders() == []

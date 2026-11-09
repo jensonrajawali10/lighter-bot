@@ -165,7 +165,7 @@ async def test_daily_loss_on_the_venue_cancels_and_flattens(feed, cfg, clock, tm
     await settle(eng, clock, feed, 3)
     fl.equity = 480.0                                            # -20 USD on the venue's books
     await ex.reconcile()
-    await settle(eng, clock, feed, 40)
+    await settle(eng, clock, feed, 140)                          # the loss holds risk.loss_confirm_s (20 s) first
     h = eng.risk.halted()
     assert h and "daily loss" in h[0]
     assert fl.orders == {}

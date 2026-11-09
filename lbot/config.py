@@ -80,13 +80,15 @@ DEFAULTS: dict = {
         "max_order_usd": 150.0,       # one order
         "soft_inv_frac": 0.5,         # skew / shrink starts here, adding side stops at 1.0
         "daily_loss_usd": 15.0,       # realised + unrealised since 00:00 UTC; halt + cancel (+ flatten)
+        "loss_confirm_s": 20.0,       # the loss must hold this long, on trusted marks, before the halt fires
         "flatten_on_loss_halt": True,
         "min_liq_distance_pct": 20.0,
         "book_stale_s": 5.0,
         "max_spread_bps": 25.0,       # Lighter spread wider than this: pause that market
         "max_dev_bps": 60.0,          # an order priced further than this from fair is refused
         "rate_breaches_halt": 3,      # 429/405 answers inside 10 minutes before the bot halts
-        "kill_file": "STOP",
+        "kill_file": "STOP",          # cancel everything, keep positions, exit 0
+        "flatten_file": "FLATTEN",    # flatten-only: cancel, close every position reduce-only, marker, exit 0
         "unwind": {"enabled": True, "trigger_frac": 0.9, "target_frac": 0.5, "max_slippage_bps": 10.0},
     },
     "limits": {
@@ -111,6 +113,14 @@ DEFAULTS: dict = {
         "variants": [],            # [{name:, quote:{...}, risk:{...}}] run side by side on one feed
         "mark_outs_s": [1, 5, 30],
         "readonly_ws": True,       # wss://...?readonly=true : market data only, for restricted regions
+    },
+    # exit: what a CLEAN exit (deadline reached, `ctl exit`) and the FLATTEN kill file do. A crash, SIGINT or
+    # SIGTERM never flattens: the restarted bot adopts the venue's positions.
+    "exit": {
+        "flatten_on_exit": None,   # None = true for testnet/live, false for paper
+        "flatten_timeout_s": 120.0,   # flatten not complete this long after it began: crit alert (and, for a
+                                      # clean exit, give up and exit non-zero; FLATTEN never gives up)
+        "flatten_alert_every_s": 300.0,   # FLATTEN still not flat: repeat the crit alert this often
     },
     "console": {"file": True, "poll_s": 0.1},
     # TxFlow (env txflow / txflow_testnet). Its Terms (3.1(l)) forbid bots without written permission:
@@ -167,6 +177,13 @@ def validate(cfg: dict) -> None:
         raise ConfigError("risk.max_inventory_usd cannot exceed risk.max_gross_usd")
     if r["daily_loss_usd"] <= 0:
         raise ConfigError("risk.daily_loss_usd must be positive (the loss limit cannot be disabled)")
+    if not 0 <= float(r["loss_confirm_s"]) <= 120:
+        raise ConfigError("risk.loss_confirm_s must be in [0, 120] s")
+    ex = cfg["exit"]
+    if ex["flatten_on_exit"] is not None and not isinstance(ex["flatten_on_exit"], bool):
+        raise ConfigError("exit.flatten_on_exit must be true, false or null (null = on for testnet/live)")
+    if not (float(ex["flatten_timeout_s"]) > 0 and float(ex["flatten_alert_every_s"]) > 0):
+        raise ConfigError("exit.flatten_timeout_s and exit.flatten_alert_every_s must be positive")
     if not cfg["markets"]:
         raise ConfigError("markets is empty")
     lim = cfg["limits"]
@@ -205,6 +222,34 @@ def validate_volguard(vg: dict, where: str = "volguard") -> None:
         raise ConfigError(f"{where}.events: before_min and after_min must be >= 0")
     if not (0 < vg["pair"]["leverage_scale"] <= 1 and 0 < vg["pair"]["adl_scale"] <= 1):
         raise ConfigError(f"{where}.pair: leverage_scale and adl_scale must be in (0, 1] (they only ever tighten)")
+
+
+# Ceilings a testnet/live config may not exceed (paper is unaffected). They live in code, not in the config
+# file: raising one is a code change that gets reviewed. The first real-money pilot sits well inside them.
+HARD_CEILINGS: dict[str, float] = {
+    "max_inventory_usd": 500.0,
+    "max_gross_usd": 1000.0,
+    "daily_loss_usd": 50.0,
+    "leverage_cap": 3.0,
+    "max_order_usd": 250.0,
+}
+
+
+def check_hard_ceilings(cfg: dict, mode: str) -> None:
+    """Refuse to start testnet/live with a risk limit above HARD_CEILINGS. Paper is never checked."""
+    if mode == "paper":
+        return
+    r = cfg["risk"]
+    over = [f"risk.{k} {r[k]} > {cap:g}" for k, cap in HARD_CEILINGS.items() if float(r[k]) > cap + 1e-9]
+    if over:
+        raise EnvError(f"{mode} refuses to start: " + "; ".join(over) +
+                       " (hard ceilings in lbot/config.py HARD_CEILINGS; paper is not limited)")
+
+
+def flatten_on_exit(cfg: dict, mode: str) -> bool:
+    """exit.flatten_on_exit, defaulting to true for testnet/live and false for paper."""
+    v = (cfg.get("exit") or {}).get("flatten_on_exit")
+    return (mode != "paper") if v is None else bool(v)
 
 
 def channel_name(cfg: dict, mode: str) -> str:

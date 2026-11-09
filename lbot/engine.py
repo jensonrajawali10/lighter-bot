@@ -14,28 +14,41 @@ import asyncio
 import dataclasses
 import heapq
 import itertools
+import json
 import logging
 import math
+import os
 import time
 from collections import deque
+from pathlib import Path
 from typing import Callable
 
+from . import alerts
 from . import config as cfgmod
 from .exchange import Exchange
 from .journal import Journal
 from .marketdata import LighterFeed
 from .markets import MarketSpec
-from .orders import Approved, Cancel, CancelAll, Fill, LiveOrder, Modify, Op, Place, Veto
+from .orders import (CID_FLOOR, MAX_CLIENT_ORDER_INDEX, Approved, Cancel, CancelAll, Fill, LiveOrder, Modify, Op,
+                     Place, Veto)
 from .quoting import compute_quotes
 from .marketdata import Trade
 from .ratelimit import SlidingWindow
 from .reference import Reference, RefQuote
 from .risk import RiskManager, guard_reasons
+from .suspend import SuspendDetector
 from .volguard import VolGuard
 
 log = logging.getLogger("lbot.engine")
 CID_EPOCH_MS = 1_767_225_600_000        # 2026-01-01T00:00:00Z
 VG_PREFIXES = ("event:", "window:", "vol:")   # volatility-guard reasons (lbot/volguard.py)
+CID_RESERVE = 60_000_000                # cid units (= 60 s of clock) reserved on disk ahead of the last cid issued
+STALL_THRESHOLD_S = 30.0                # a loop iteration this much later than expected is a stall (sleep, RAM)
+FLATTEN_RETRY_S = 3.0                   # a full flatten retries its reduce-only IOC this often (an unwind: 30 s)
+
+
+class CidExhausted(RuntimeError):
+    """The next client order index would pass Lighter's maximum (2**48 - 1)."""
 
 
 class VolEst:
@@ -109,8 +122,22 @@ class Engine:
         self._cancel_all_at = 0.0
         self._last_batch = 0.0
         self._last_cid = 0
+        self._cid_path: Path | None = None
+        self._cid_reserved = 0
+        if mode != "paper":                 # a venue sees our cids: never reuse one across restarts
+            self._cid_path = Path(self.root) / "state" / f"cid-{cfgmod.channel_name(cfg, mode)}-{name}.json"
+            self._load_cid_mark()
         self._stop = False
+        self.finished: str | None = None    # "stop" | "flattened": the engine ended on purpose (exit 0)
+        self.flattened_positions: dict[str, float] = {}
         self._errors = 0
+        tick_s = cfg["tick_ms"] / 1000.0
+        self.stall = SuspendDetector(expected_s=tick_s, threshold_s=STALL_THRESHOLD_S)
+        self._loss_seen: float | None = None            # the daily loss has been past the limit since (loss_confirm_s)
+        self._loss_alerted = False
+        self._halt_key: str | None = None
+        self._flatten_since: float | None = None
+        self._flatten_alert_at = 0.0
         self._markouts: list = []                      # heap of (due, seq, horizon, fill): due order, not fill order
         self._mo_seq = itertools.count()
         self.markouts_skipped = 0
@@ -172,9 +199,41 @@ class Engine:
 
     # ------------------------------------------------------------------ helpers
     def new_cid(self) -> int:
+        """A client order index no earlier order of ours (this run or any previous one) has used, inside Lighter's
+        range [1, 2**48 - 1] (we stay in [CID_FLOOR, max], orders.is_own_cid). It follows the clock
+        ((ms since 2026-01-01) * 1000, so 1000 per ms), and on testnet/live a block of cids is reserved on disk
+        ahead of what has been issued (CID_RESERVE), so a restart, or a clock that moved backwards, starts above
+        every cid ever sent. Raises CidExhausted at the range's end instead of wrapping or truncating."""
         c = (int(self.clock() * 1000) - CID_EPOCH_MS) * 1000
-        self._last_cid = max(self._last_cid + 1, c)
-        return self._last_cid
+        nxt = max(self._last_cid + 1, c, CID_FLOOR)
+        if nxt > MAX_CLIENT_ORDER_INDEX:
+            raise CidExhausted(f"client order index {nxt} is past Lighter's maximum {MAX_CLIENT_ORDER_INDEX}")
+        if self._cid_path is not None and nxt > self._cid_reserved:
+            self._reserve_cids(nxt)
+        self._last_cid = nxt
+        return nxt
+
+    def _load_cid_mark(self) -> None:
+        try:
+            if self._cid_path.exists():
+                self._cid_reserved = int(json.loads(self._cid_path.read_text(encoding="utf-8"))["reserved"])
+                self._last_cid = max(self._last_cid, self._cid_reserved)
+        except (OSError, ValueError, KeyError, TypeError):
+            log.error("[%s] cid state file %s unreadable: starting from the clock", self.name, self._cid_path)
+            try:
+                self._cid_path.replace(self._cid_path.with_name(self._cid_path.name + f".corrupt-{int(time.time())}"))
+            except OSError:
+                pass
+
+    def _reserve_cids(self, nxt: int) -> None:
+        """Persist the end of the next block of cids BEFORE any of them is used. Fails closed: a write error
+        raises, the tick fails, and repeated failures pause the engine."""
+        new = min(nxt + CID_RESERVE, MAX_CLIENT_ORDER_INDEX)
+        self._cid_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self._cid_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"reserved": new}), encoding="utf-8")
+        os.replace(tmp, self._cid_path)
+        self._cid_reserved = new
 
     def inv_usd(self, sym: str) -> float:
         m = self.mark(sym)
@@ -401,7 +460,9 @@ class Engine:
     def plan_unwind(self, sym: str, now: float, *, full: bool = False) -> list[Op]:
         """Reduce-only taker order, only when inventory is near the cap (or `full` = flatten).
         Our own quotes on the side it would hit are cancelled FIRST, and the IOC is only sent once
-        none of them is left: an unwind must never trade against our own resting order."""
+        none of them is left: an unwind must never trade against our own resting order. The IOC is sent whole,
+        whatever max_order_usd says: risk.approve exempts reduce-only IOCs from that cap (see the comment
+        there), so a flatten of a $400 position with a $150 cap is one order, not a veto."""
         u = self.rp["unwind"]
         if not full and not u["enabled"]:
             return []
@@ -435,7 +496,7 @@ class Engine:
         if opp:
             return [Cancel(sym, o.cid) for o in opp if o.status != "cancelling"]
         # any quote on our own side stays: it cannot be hit by our sell
-        self._unwind_after[sym] = now + 30.0
+        self._unwind_after[sym] = now + (FLATTEN_RETRY_S if full else 30.0)
         return [Place(sym, is_ask, limit, size, self.new_cid(), "ioc", True, "flatten" if full else "unwind")]
 
     # ------------------------------------------------------------------ dispatch
@@ -505,8 +566,7 @@ class Engine:
         self.ticks += 1
         if hasattr(self.ex, "advance"):
             self.ex.advance(now)
-        eq = self.equity()
-        self.risk.tick_day(eq)
+        self.risk.tick_day(self.risk_equity(now))
         self.risk.exchange_halt = getattr(self.ex, "fatal", None)
         for sym in self.specs:
             self._eval_guards(sym, now)
@@ -520,9 +580,12 @@ class Engine:
         if stuck:
             await self.dispatch([a.op for a in stuck], urgent=True, now=now)
         h = self.risk.halted()
+        self._note_halt(h)
         if h is not None:
             await self._halt_actions(h, now)
+            self._after_halt(h, now)
             return
+        self._flatten_since = None
         urgent_ops: list[Op] = []
         routine_ops: list[Op] = []
         for sym in self.specs:
@@ -565,22 +628,173 @@ class Engine:
             self.last_status = now
             self.journal.write("status", halted=reason, **self.status_dict())
 
-    async def run(self) -> None:
-        tick_s = self.cfg["tick_ms"] / 1000.0
-        while not self._stop:
-            t0 = time.monotonic()
+    # ------------------------------------------------------------------ trusted equity
+    def trusted_equity(self, now: float | None = None) -> float | None:
+        """Equity, or None while it cannot be trusted for a loss decision: a market with a position has no
+        fresh, sane book (not ready, no mid, crossed, stale), or the venue adapter reports a position it had no
+        mark for. A missing mark drops that position's unrealized P&L, and a hedged or round-tripped book then
+        reads as a loss (pair bot, 26 Oct: four false $10-21 halts, each in the minute a feed reconnected)."""
+        eq = self.equity()
+        if eq is None:
+            return None
+        for sym in self.specs:
+            if abs(self.pos_units(sym)) < 1e-12:
+                continue
+            bk = self.feed.books[sym]
+            if (not bk.ready or bk.mid is None or bk.crossed
+                    or self.feed.clock() - bk.updated > self.rp["book_stale_s"]):
+                return None
+        mm = getattr(self.ex, "marks_missing", None)
+        if mm is not None and mm():
+            return None
+        return eq
+
+    def risk_equity(self, now: float) -> float | None:
+        """What the daily-loss check sees: trusted equity, and once it is past the limit, nothing until the loss
+        has held for risk.loss_confirm_s on trusted marks (a real loss persists, a mark glitch does not). None
+        also stops the 00:00 UTC day roll from taking a start equity that is missing marks."""
+        eq = self.trusted_equity(now)
+        rk = self.risk
+        if (eq is not None and rk.start_equity is not None and rk.day_key == rk.utc_day()
+                and eq - rk.start_equity <= -float(rk.p["daily_loss_usd"])):
+            self._loss_seen = self._loss_seen if self._loss_seen is not None else now
+            if now - self._loss_seen < float(self.rp.get("loss_confirm_s", 0.0)):
+                return None
+        else:
+            self._loss_seen = None
+        return eq
+
+    # ------------------------------------------------------------------ alerts, flatten, kill files
+    def _alert(self, level: str, key: str, text: str) -> None:
+        try:
+            alerts.alert(level, key, f"[{self.name}] {text}")
+        except Exception:  # noqa: BLE001 - an alert must never stop the kill path
+            log.exception("[%s] alert failed", self.name)
+
+    def _note_halt(self, h: tuple[str, bool] | None) -> None:
+        """Alert when a halt starts (once per kind): daily loss is crit; FLATTEN / STOP / console kill and the
+        other halts are warn."""
+        rk = self.risk
+        if rk.loss_halt and not self._loss_alerted:
+            self._loss_alerted = True
+            self._alert("crit", "halt:daily-loss", f"DAILY-LOSS HALT: {rk.loss_halt}")
+        if h is None:
+            self._halt_key = None
+            return
+        reason = h[0]
+        if reason == "FLATTEN file":
+            key = "kill:flatten-file"
+        elif reason == "STOP file":
+            key = "kill:stop-file"
+        elif rk.paused and reason == rk.paused and "console" in reason:
+            key = "kill:console"
+        else:
+            key = "halt:" + reason.split()[0].lower()
+        if key == self._halt_key:
+            return
+        self._halt_key = key
+        if reason.startswith("daily loss"):
+            return                                                          # the crit alert above
+        self.journal.write("halt", reason=reason, reduce_only=h[1], engine=self.name)
+        self._alert("warn", key, f"{reason}: no new risk" + (", flattening" if h[1] else ", cancelling"))
+
+    def is_flat(self) -> bool:
+        """No resting order and no position above the venue's minimum size (dust below it cannot be closed)."""
+        return not self.live_orders() and all(abs(self.pos_units(s)) < self.specs[s].min_base for s in self.specs)
+
+    def begin_flatten(self, reason: str) -> None:
+        """Flatten-only mode without a file (a clean exit): no new risk, cancel all, close every position."""
+        self.risk.paused = reason
+        self.risk.flatten = True
+
+    def _after_halt(self, h: tuple[str, bool], now: float) -> None:
+        reason, reduce_ok = h
+        if reduce_ok and not self.is_flat():
+            # a flatten that takes long is an emergency: crit once the timeout passes, then every flatten_alert_every_s
+            ex = self.cfg["exit"]
+            self._flatten_since = self._flatten_since if self._flatten_since is not None else now
+            if (now - self._flatten_since >= float(ex["flatten_timeout_s"])
+                    and now - self._flatten_alert_at >= float(ex["flatten_alert_every_s"])):
+                self._flatten_alert_at = now
+                pos = {s: round(self.pos_units(s), 8) for s in self.specs if abs(self.pos_units(s)) > 1e-12}
+                self._alert("crit", "flatten-incomplete",
+                            f"NOT FLAT {now - self._flatten_since:.0f} s after flatten began ({reason}): {pos}, "
+                            f"{len(self.live_orders())} order(s) resting. Still trying.")
+            return
+        self._flatten_since = None
+        if reason == "FLATTEN file" and self.is_flat():
+            self.flattened_positions = {s: self.pos_units(s) for s in self.specs}
+            self.finished = "flattened"
+            self.journal.write("flattened", positions=self.flattened_positions, engine=self.name)
+            log.warning("[%s] FLATTEN complete: flat, exiting", self.name)
+            self._stop = True
+        elif reason == "STOP file" and not self.live_orders():
+            self.finished = "stop"
+            self.journal.write("stopped", engine=self.name)
+            log.warning("[%s] STOP file: all orders cancelled, positions kept, exiting", self.name)
+            self._stop = True
+
+    # ------------------------------------------------------------------ the loop
+    async def _on_stall(self, gap) -> None:
+        """The loop was frozen (laptop sleep, RAM stall): every quote we have resting is stale and our view of the
+        venue may be wrong. Cancel everything, re-read orders, positions and equity from the venue, hold quoting
+        for a moment, tell the operator, then carry on."""
+        now = self.clock()
+        log.warning("[%s] STALL: %s", self.name, gap.describe())
+        self.journal.write("stall", seconds=round(gap.seconds, 1), wall_s=round(gap.wall_s, 1),
+                           mono_s=round(gap.mono_s, 1), engine=self.name)
+        self._alert("warn", "stall", gap.describe())
+        try:
+            await self.dispatch([CancelAll(None)], urgent=True, now=now)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:  # noqa: BLE001
+            log.exception("[%s] cancel-all after a stall failed", self.name)
+            self.journal.write("error", where="stall-cancel", err=repr(e)[:300], engine=self.name)
+        rs = getattr(self.ex, "resync", None)
+        if rs is not None:
             try:
-                await self.tick()
-                self._errors = 0
+                await rs()
             except asyncio.CancelledError:
                 raise
-            except Exception as e:  # noqa: BLE001
-                self._errors += 1
-                log.exception("[%s] tick failed (%d in a row)", self.name, self._errors)
-                self.journal.write("error", where="tick", err=repr(e)[:300], engine=self.name)
-                if self._errors >= 5 and not self.risk.paused:
-                    self.risk.paused = f"engine fault: {e!r}"[:120]
-                    log.error("[%s] PAUSED after repeated tick failures", self.name)
+            except Exception as e:  # noqa: BLE001 - the adapter stays unhealthy until a read lands
+                log.exception("[%s] resync after a stall failed", self.name)
+                self.journal.write("error", where="stall-resync", err=repr(e)[:300], engine=self.name)
+        now = self.clock()
+        for sym in self.specs:
+            self._bad_until[sym] = max(self._bad_until[sym], now + 3.0)     # quote again only after a calm moment
+        self._unwind_after = {s: 0.0 for s in self.specs}
+
+    async def loop_once(self) -> None:
+        """One iteration of run(): stall check, tick, heartbeat."""
+        gap = self.stall.check()
+        if gap is not None:
+            await self._on_stall(gap)
+        try:
+            await self.tick()
+            self._errors = 0
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:  # noqa: BLE001
+            self._errors += 1
+            log.exception("[%s] tick failed (%d in a row)", self.name, self._errors)
+            self.journal.write("error", where="tick", err=repr(e)[:300], engine=self.name)
+            if self._errors >= 5 and not self.risk.paused:
+                self.risk.paused = f"engine fault: {e!r}"[:120]
+                log.error("[%s] PAUSED after repeated tick failures", self.name)
+                self._alert("crit", "engine-fault", f"ENGINE FAULT, paused after {self._errors} failed ticks: {e!r}"[:300])
+        try:
+            h = self.risk.halted()
+            alerts.heartbeat(ok=(h is None and bool(self.ex.healthy())), note=f"{self.name} halted: {h[0]}" if h else "")
+        except Exception:  # noqa: BLE001
+            log.exception("[%s] heartbeat failed", self.name)
+
+    async def run(self) -> None:
+        tick_s = self.cfg["tick_ms"] / 1000.0
+        self.stall.reset()
+        while not self._stop:
+            t0 = time.monotonic()
+            await self.loop_once()
             await asyncio.sleep(max(0.0, tick_s - (time.monotonic() - t0)))
 
     def request_stop(self) -> None:
