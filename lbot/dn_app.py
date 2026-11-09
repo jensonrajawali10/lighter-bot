@@ -117,10 +117,21 @@ class DnPaperExchange(PaperExchange):
 class DydxPaperExchange(DnPaperExchange):
     """dYdX margins on its oracle price, not on its book (which carries the premium): the paper liquidation
     distance takes, per position, the worse of the book mid and the last polled oracle (a short: the higher;
-    audit 8, L5b). Equity and P&L stay on the book mid, where the position would be closed."""
+    audit 8, L5b). Equity and P&L are marked at the ORACLE while it is fresh (polled within 300 s), as the live venue's
+    own unrealised P&L is (the indexer is oracle-based), and at the book mid when it is not. On a wide XMR book the mid
+    sat 107 bps under the oracle: a short read +$10 within 30 s of entry that no exit could realise (soak recon)."""
+
+    ORACLE_MAX_AGE_S = 300.0
+
+    def marks(self) -> dict[str, float]:
+        out = super().marks()
+        for s, o in getattr(self.feed, "oracle", {}).items():
+            if s in out and o and o[0] > 0 and self.clock() - o[1] < self.ORACLE_MAX_AGE_S:
+                out[s] = o[0]
+        return out
 
     def _liq_marks(self) -> dict[str, float]:
-        marks = self.marks()
+        marks = DnPaperExchange.marks(self)             # the book mids: the worse of mid and oracle is taken below
         for s, ps in self.book.pos.items():
             o = getattr(self.feed, "oracle", {}).get(s)
             if o and s in marks and ps.size and self.clock() - o[1] < 300:

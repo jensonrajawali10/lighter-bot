@@ -127,6 +127,8 @@ DN_DEFAULTS: dict = {
             "basis_tau_s": 3600.0,    # EMA of TxFlow mid / hedge mid
             "basis_band_bps": 4.0,    # trade only while the basis is within this of its EMA
             "basis_warm_s": 300.0,    # no trading before the EMA has seen this much data
+            "basis_seed_n": 5,        # in-spread samples (primary spread <= risk.max_spread_bps, else 50) the EMA is
+                                      # seeded from (their median): one post-restart sample on a wide book seeded -115 bps
             # BASIS TIMING (tools/dn_basis.py): k = wait, at entries and voluntary exits, until the basis is k rolling
             # std in the order's favour (buy TxFlow when it is cheap vs its mean), at most basis_max_wait_min; null =
             # the band rule above. On 25-26 Oct the basis sd was 1.0-1.3 bps and reverted in 0.3-1.2 min, so this buys

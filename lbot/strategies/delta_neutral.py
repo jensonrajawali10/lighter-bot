@@ -188,8 +188,11 @@ class BasisEMA:
     apart on all three markets (a quote-currency effect), so trading checks the basis against its own average,
     never against zero."""
 
-    def __init__(self, tau_s: float, warm_s: float, clock: Callable[[], float]):
-        self.tau, self.warm_s, self.clock = tau_s, warm_s, clock
+    def __init__(self, tau_s: float, warm_s: float, clock: Callable[[], float], seed_n: int = 5):
+        # seed_n in-spread samples before the EMA exists: it starts at their MEDIAN, never at one post-restart sample
+        self.tau, self.warm_s, self.clock, self.seed_n = tau_s, warm_s, clock, max(1, int(seed_n))
+        self._pend: dict[str, list[float]] = {}
+        self._pend_t: dict[str, float] = {}
         self.ema: dict[str, float] = {}
         self.var: dict[str, float] = {}                  # EMA variance of last - ema (basis timing)
         self.last: dict[str, float] = {}
@@ -201,7 +204,14 @@ class BasisEMA:
         now = self.clock()
         self.last[sym] = b
         if sym not in self.ema:
-            self.ema[sym], self._t[sym], self._since[sym], self.var[sym] = b, now, now, 0.0
+            pend = self._pend.setdefault(sym, [])
+            self._pend_t.setdefault(sym, now)
+            pend.append(b)
+            if len(pend) < self.seed_n:
+                return
+            med = sorted(pend)[len(pend) // 2]
+            self.ema[sym], self._t[sym], self._since[sym], self.var[sym] = med, now, self._pend_t[sym], 0.0
+            self._pend.pop(sym, None)
             return
         dt = max(0.0, now - self._t[sym])
         a = 1.0 - math.exp(-dt / self.tau)
@@ -654,6 +664,7 @@ class TxPiece:
     t: float
     wait_s: float | None       # order placed -> filled
     arm: float                 # entry.offset_ticks in force
+    ref_hl: float | None = None   # the HEDGE venue's mid when this primary fill happened: the decision-time price
 
 
 class PairController:
@@ -667,7 +678,7 @@ class PairController:
         self.clock = clock
         self.fb = funding
         e = self.d["entry"]
-        self.basis = BasisEMA(e["basis_tau_s"], e["basis_warm_s"], clock)
+        self.basis = BasisEMA(e["basis_tau_s"], e["basis_warm_s"], clock, e.get("basis_seed_n", 5))
         self.moves = MoveTracker(clock)
         self.depth = DepthEMA(self.d["depth"]["within_bps"], self.d["depth"]["tau_min"], clock)
         self.lev = {TX: leverage(cfg, TX), HEDGE: leverage(cfg, HEDGE)}
@@ -1178,7 +1189,8 @@ class PairController:
             placed = self.placed.get(f.cid)                 # the arm in force when the order was PRICED (N8b)
             self._add_piece(f.symbol, TxPiece(signed, f.price, f.fee_usd, now,
                                               None if placed is None else now - placed[0],
-                                              self.d["entry"]["offset_ticks"] if placed is None else placed[1]))
+                                              self.d["entry"]["offset_ticks"] if placed is None else placed[1],
+                                              self.hl.mid(f.symbol)))
         else:
             L.hl_volume += notional
             L.hl_fees += f.fee_usd
@@ -1190,8 +1202,21 @@ class PairController:
             self._hedged(f, signed, now)
         self.journal.write("fill", leg=leg.name, sym=f.symbol, side="sell" if f.is_ask else "buy", px=f.price,
                            sz=f.size, fee=round(f.fee_usd, 6), maker=f.maker, cid=f.cid,
-                           pos=leg.exchange.pos_units(f.symbol), mid=getattr(f, "mid", None))
+                           pos=leg.exchange.pos_units(f.symbol), mid=getattr(f, "mid", None),
+                           **(self._quote(f.symbol) if leg is self.tx else {}))
         self.wake.set()
+
+    def basis_max_spread_bps(self) -> float:
+        """A primary book wider than this is not a price: its mid stays out of the basis EMA (risk.max_spread_bps, else 50)."""
+        return float(self.cfg["risk"].get("max_spread_bps") or 50.0)
+
+    def _quote(self, sym: str) -> dict:
+        """The primary book's best bid, best ask and (dYdX) last polled oracle, and the hedge venue's mid: what a cost
+        reconciliation needs and the old journals did not record."""
+        bk = self.tx.book(sym)
+        o = getattr(self.tx.feed, "oracle", {}).get(sym)
+        return {"bid": bk.best_bid, "ask": bk.best_ask, "oracle": None if not o else o[0],
+                "oracle_age_s": None if not o else round(self.clock() - o[1], 1), "hl_mid": self.hl.mid(sym)}
 
     def _add_piece(self, sym: str, p: TxPiece) -> None:
         """A TxFlow fill against older unhedged fills of the other sign nets with them first (no hedge needed)."""
@@ -1221,7 +1246,10 @@ class PairController:
         while q and left > 1e-12 and sgn(q[0].units) != sgn(signed):
             head = q[0]
             take = min(abs(head.units), left)
-            fair_hl = head.px / (1 + b / 1e4)
+            # legging = the hedge price against the hedge venue's own mid at the moment the primary leg filled. The
+            # basis EMA is only the fallback (no mid then): a wide book pulled it to -115 bps and credited ~$12 per
+            # $1,000 that never happened (soak recon, XMR paper 9 Nov)
+            fair_hl = head.ref_hl if head.ref_hl else head.px / (1 + b / 1e4)
             cost += take * (fair_hl - f.price) if f.is_ask else take * (f.price - fair_hl)
             share = take / abs(head.units)
             tx_fee += head.fee * share
@@ -1574,6 +1602,9 @@ class PairController:
         if now - self._last_status >= 30:
             self._last_status = now
             log.info(self.status_line())
+            for s in self.markets:
+                if self.tx.exchange.pos_units(s) or self.hl.exchange.pos_units(s):
+                    self.journal.write("quote", sym=s, **self._quote(s))
         eq = self.trusted_equity()
         if eq is not None:
             if self.ledger.start_equity is None:
@@ -2022,8 +2053,10 @@ class PairController:
             self._depth_at = now
         for s in self.markets:
             a, b = self.tx.mid(s), self.hl.mid(s)
-            if a and b and self.venue_up(self.tx) and self.venue_up(self.hl):
-                self.basis.observe(s, a, b)
+            sp = self.tx.book(s).spread_bps
+            max_sp = self.basis_max_spread_bps()
+            if a and b and self.venue_up(self.tx) and self.venue_up(self.hl) and sp is not None and sp <= max_sp:
+                self.basis.observe(s, a, b)             # a blown-out primary book's mid is not a price: not a sample
             if a and self.venue_up(self.tx):
                 self.moves.observe(s, a)
                 if self.vg is not None:

@@ -70,6 +70,7 @@ def make_cfg(tmp_path: Path, profile: str = "mechanics", **dn_over) -> dict:
     cfg = dncfg.default_config()
     cfg["_root"] = str(tmp_path)
     cfg["dn"]["entry"]["basis_warm_s"] = 0.0
+    cfg["dn"]["entry"]["basis_seed_n"] = 1            # tests trade from the first tick; the seed rule has its own tests
     cfg["dn"]["plan_every_s"] = 1.0
     cfg["dn"]["carry"]["entry_confirm_h"] = 0.0
     if profile == "mechanics":
