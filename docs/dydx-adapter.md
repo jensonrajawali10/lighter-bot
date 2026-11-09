@@ -15,7 +15,7 @@ a fake chain/indexer and against the real client's source (read, not run). First
 | `lbot/strategies/dn_config.py` | `check_pair_gate` rules, `check_dydx_taker_only`, `check_lighter_mainnet_hedge` |
 | `lbot/dn_app.py` | `_dydx_exchange()`, dYdX creds branch in `build()` (non-paper), `DYDX_TRADER_PRIVATE_KEY` in `TRADING_KEYS` |
 | `requirements-dydx.txt` | `dydx-v4-client` from github.com/dydxprotocol/v4-clients at commit `e761be3e` (declares 1.1.5), `v4-proto==9.6.1` |
-| `tests/test_dydx_exchange.py` (+ `tests/dydx_fakes.py`) | 45 offline tests |
+| `tests/test_dydx_exchange.py` (+ `tests/dydx_fakes.py`), `tests/audit_dydx/` | offline tests (audit repros included) |
 | `tests/test_dydx_client_real.py` | runs only where the real client imports (CI) |
 
 ## Design
@@ -42,7 +42,7 @@ Until then `unsettled(sym)` is true.
 `/addresses/{a}/subaccountNumber/{n}`, `/orders`, `/fills` (every 5 s, 2 s while an order is in flight) and WS `v4_subaccounts`.
 Fills de-duplicate by fill id and go out once through `on_fill`; fills before start are history. Position disagreement: the
 indexer wins after 3 quiet seconds (60 s at most). `healthy()` is false when the WS is down, the last good indexer read is
-older than 20 s, or the chain refused the key. REST budget 90 / 10 s (limit 100); at most 4 signed sends per second.
+older than 20 s, the indexer's `/height` is more than `dydx.max_indexer_lag_blocks` (default 20) behind the node, or the chain refused the key. An order is declared expired only when the wall clock AND the node height (>= GTB + 2) agree. REST budget 90 / 10 s (limit 100); at most 4 signed sends per second.
 
 **Reconcile.** `start()`: market params, signer connect, trader != owner (else refuse), account + sequence from chain, subaccount
 read (must exist), history marked seen, our open short-term orders cancelled (long-term/conditional orders are only reported:
@@ -119,6 +119,21 @@ python -m lbot.dydx_selftest            # testnet only; refuses DYDX_ENV=dydx; P
 ```
 (`python -m lbot.dn selftest` remains the Lighter/TxFlow pair selftest.) For live: `DYDX_ENV=dydx`, `dn.primary_env: dydx`, `mode: live`,
 `live: true`, all flags above, then `python -m lbot.dn --config config.dn-xmr.yaml run --mode live --live`.
+
+## Real-client calls NOT confirmed from source (the CI job settles each; `tests/test_dydx_client_real.py`)
+
+| Call | Test |
+|---|---|
+| `NodeConfig(channel=grpc.aio.secure_channel(...))` (aio vs plain grpc channel) | `test_confirm_nodeconfig_takes_a_grpc_aio_secure_channel_and_nodeclient_keeps_it_for_close` |
+| `NodeClient` keeping `config.channel` (used by `RealDydxSigner.close()`) | same test |
+| `Order.Side.SIDE_BUY`, `Order.TIME_IN_FORCE_IOC` vs `Order.TimeInForce.TIME_IN_FORCE_IOC` attribute paths | `test_confirm_enum_attribute_paths` |
+| `dydx_v4_client.indexer.rest.constants.OrderType.LIMIT` | same test |
+| `KeyPair.from_hex` | `test_confirm_keypair_from_hex` |
+| `broadcast_message` with a raw `MsgWithdrawFromSubaccount` + `TxOptions` (the selftest's step 8) | `test_confirm_a_raw_withdraw_message_signs_offline...` |
+| gas/fee without simulation (`Builder.build` gives `fee.gas_limit > 0` offline) | same test; if it fails the signer must simulate first |
+| `AllOf(signature, AnyOf(PlaceOrder, CancelOrder))` composes and passes the client's own validators | `test_confirm_the_anyof_place_cancel_authenticator_composes_and_validates` |
+
+Until CI has run, treat every one of these as unproven.
 
 ## Open risks
 

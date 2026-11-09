@@ -205,6 +205,9 @@ async def test_unknown_outcome_settles_through_the_indexer_after_gtb_and_margin(
     assert ex.unsettled("XMR")                                         # not expired yet: unseen is not proof
     clock.advance(15 * ex.block_s + ex.expiry_margin_s + 1)
     await ex.reconcile()
+    assert ex.unsettled("XMR")                                         # wall clock alone is not enough: the chain is at 1000
+    w.height = 1000 + 15 + ex.expiry_margin_blocks
+    await ex.reconcile()
     assert 4 not in ex.orders and not ex.unsettled("XMR")              # expired: gone
 
 
@@ -563,3 +566,54 @@ async def test_dn_app_builds_the_dydx_adapter_and_checks_the_trader_key(tmp_path
     ex.agent_address = None
     with pytest.raises(EnvError, match="no trader address"):
         await app._check_keys(ex, None, None, None)
+
+
+# ------------------------------------------------------------------------------------------------ fix round
+async def test_an_unknown_send_then_a_refused_retry_settles_through_the_indexer():
+    ex, w, clock = mk()
+    await ex.start(background=False)
+    w.script = ["timeout_after_accept", ("reject", "something nobody documented", 11)]
+    rep = await ex.submit([place(9, clock=clock)])
+    assert rep.results[0].ok and rep.results[0].detail == "unknown-outcome" and ex.unsettled("XMR")
+    await ex.reconcile()                                               # the indexer shows the order (CANCELED IOC row)
+    assert 9 not in ex.orders and not ex.unsettled("XMR")
+
+
+def test_owner_address_name_is_not_a_false_positive_but_owner_keys_are():
+    check_no_owner_key({"DYDX_OWNER_ADDRESS": OWNER})
+    for k in ("DYDX_OWNER_PRIVATE_KEY", "DYDX_OWNER_KEY", "DYDX_WALLET_SECRET"):
+        with pytest.raises(EnvError):
+            check_no_owner_key({k: "x"})
+
+
+def test_raw_env_scan_finds_commented_and_bare_secrets_without_printing_them(tmp_path):
+    from lbot.dn_app import check_no_wallet_key
+    phrase = " ".join(["legal"] * 11 + ["winner"])
+    for body in (f"# {phrase}\n", f"{phrase}\n", f"#old=0x{'cd' * 32}\n", f"X={'ef' * 32}\n"):
+        (tmp_path / ".env").write_text(body + f"DYDX_TRADER_PRIVATE_KEY={KEY}\n", encoding="utf-8")
+        with pytest.raises(EnvError) as e:
+            check_no_wallet_key(tmp_path)
+        assert phrase not in str(e.value) and "cd" * 32 not in str(e.value) and "ef" * 32 not in str(e.value)
+        with pytest.raises(EnvError):
+            load_dydx_creds(tmp_path, environ={})
+    (tmp_path / ".env").write_text(f"# just a note about the bot\nDYDX_TRADER_PRIVATE_KEY={KEY}\n", encoding="utf-8")
+    check_no_wallet_key(tmp_path)
+
+
+@pytest.mark.parametrize("junk", [None, False, 0, "  "])
+def test_txflow_permission_reference_must_be_a_real_string(tmp_path, junk):
+    cfg = make_cfg(tmp_path, hedge_env="rh")
+    cfg.update({"live": True, "txflow": {"bot_permission_confirmed": True, "permission_reference": "x"}})
+    dncfg.check_pair_gate(cfg, "live", True)
+    cfg["txflow"]["permission_reference"] = junk
+    with pytest.raises(EnvError):
+        dncfg.check_pair_gate(cfg, "live", True)
+
+
+async def test_non_finite_and_non_positive_inputs_are_refused():
+    ex, w, clock = mk()
+    await ex.start(background=False)
+    for i, (px, sz) in enumerate([(float("inf"), 1.0), (-1.0, 1.0), (600.0, 0.0), (600.0, float("inf"))]):
+        rep = await ex.submit([place(30 + i, px=px, size=sz, clock=clock)])
+        assert rep.results[0].detail == "bad-price-or-size"
+    assert not w.sent
