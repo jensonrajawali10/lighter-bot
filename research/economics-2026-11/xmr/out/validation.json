@@ -1,0 +1,151 @@
+{
+ "n_tool": 9,
+ "n_replay": 9,
+ "same_entry": 9,
+ "same_exit_within_1h": 9,
+ "tool_fund": 776.8,
+ "replay_fund": 776.8,
+ "tool_net": 708.7,
+ "tool_costs": 64.1,
+ "rows": [
+  {
+   "src": "tool",
+   "k_in": 789,
+   "k_out": 2309,
+   "net": 255.69,
+   "fund": 264.65,
+   "costs": 7.96
+  },
+  {
+   "src": "tool",
+   "k_in": 2495,
+   "k_out": 3021,
+   "net": 78.63,
+   "fund": 86.07,
+   "costs": 7.44
+  },
+  {
+   "src": "tool",
+   "k_in": 3150,
+   "k_out": 3395,
+   "net": 3.04,
+   "fund": 8.97,
+   "costs": 5.93
+  },
+  {
+   "src": "tool",
+   "k_in": 3726,
+   "k_out": 3991,
+   "net": 9.69,
+   "fund": 16.45,
+   "costs": 6.76
+  },
+  {
+   "src": "tool",
+   "k_in": 4273,
+   "k_out": 4933,
+   "net": 76.14,
+   "fund": 82.57,
+   "costs": 6.43
+  },
+  {
+   "src": "tool",
+   "k_in": 5545,
+   "k_out": 5687,
+   "net": -6.74,
+   "fund": 0.06,
+   "costs": 6.8
+  },
+  {
+   "src": "tool",
+   "k_in": 6538,
+   "k_out": 7384,
+   "net": 71.55,
+   "fund": 79.57,
+   "costs": 7.02
+  },
+  {
+   "src": "tool",
+   "k_in": 7447,
+   "k_out": 7534,
+   "net": -7.8,
+   "fund": -1.02,
+   "costs": 6.78
+  },
+  {
+   "src": "tool",
+   "k_in": 7650,
+   "k_out": 9926,
+   "net": 228.54,
+   "fund": 239.54,
+   "costs": 9.0
+  },
+  {
+   "src": "replay",
+   "k_in": 789,
+   "k_out": 2309,
+   "fund": 264.65,
+   "open_at_end": false
+  },
+  {
+   "src": "replay",
+   "k_in": 2495,
+   "k_out": 3021,
+   "fund": 86.07,
+   "open_at_end": false
+  },
+  {
+   "src": "replay",
+   "k_in": 3150,
+   "k_out": 3395,
+   "fund": 8.97,
+   "open_at_end": false
+  },
+  {
+   "src": "replay",
+   "k_in": 3726,
+   "k_out": 3991,
+   "fund": 16.45,
+   "open_at_end": false
+  },
+  {
+   "src": "replay",
+   "k_in": 4273,
+   "k_out": 4933,
+   "fund": 82.57,
+   "open_at_end": false
+  },
+  {
+   "src": "replay",
+   "k_in": 5545,
+   "k_out": 5687,
+   "fund": 0.06,
+   "open_at_end": false
+  },
+  {
+   "src": "replay",
+   "k_in": 6538,
+   "k_out": 7384,
+   "fund": 79.57,
+   "open_at_end": false
+  },
+  {
+   "src": "replay",
+   "k_in": 7447,
+   "k_out": 7534,
+   "fund": -1.02,
+   "open_at_end": false
+  },
+  {
+   "src": "replay",
+   "k_in": 7650,
+   "k_out": 9926,
+   "fund": 239.54,
+   "open_at_end": true
+  }
+ ],
+ "thresholds": {
+  "entry_pct_h": 0.00314,
+  "exit_pct_h": 0.002
+ }
+}

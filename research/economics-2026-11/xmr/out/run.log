@@ -1,0 +1,328 @@
+series 2025-09-08 22:00 -> 2026-11-09 18:00 n 10245
+validation {'n_tool': 9, 'n_replay': 9, 'same_entry': 9, 'same_exit_within_1h': 9, 'tool_fund': 776.8, 'replay_fund': 776.8, 'tool_net': 708.7, 'tool_costs': 64.1, 'thresholds': {'entry_pct_h': 0.00314, 'exit_pct_h': 0.002}}
+{
+ "headline": [
+  {
+   "name": "backtest OOS (walk-forward, tool costs)",
+   "gross_after_trade_costs": 34.3,
+   "ci": [
+    11.7,
+    58.3
+   ],
+   "net_impact0": 15.1,
+   "net_ci_impact0": [
+    -7.5,
+    39.1
+   ],
+   "net_impact_max": -7.1,
+   "net_ci_impact_max": [
+    -29.7,
+    16.9
+   ]
+  },
+  {
+   "name": "backtest OOS (walk-forward, paper RT cost)",
+   "gross_after_trade_costs": 35.2,
+   "ci": [
+    12.9,
+    59.7
+   ],
+   "net_impact0": 16.0,
+   "net_ci_impact0": [
+    -6.3,
+    40.4
+   ],
+   "net_impact_max": -6.2,
+   "net_ci_impact_max": [
+    -28.5,
+    18.2
+   ]
+  },
+  {
+   "name": "backtest OOS without top 3 trades",
+   "gross_after_trade_costs": 12.9,
+   "ci": [
+    -0.3,
+    28.4
+   ],
+   "net_impact0": -6.4,
+   "net_ci_impact0": [
+    -19.5,
+    9.2
+   ],
+   "net_impact_max": -28.6,
+   "net_ci_impact_max": [
+    -41.7,
+    -13.0
+   ]
+  },
+  {
+   "name": "forward OOS (settled funding, rule freq)",
+   "gross_after_trade_costs": 51.7,
+   "ci": [
+    35.6,
+    66.8
+   ],
+   "net_impact0": 32.4,
+   "net_ci_impact0": [
+    16.4,
+    47.6
+   ],
+   "net_impact_max": 10.2,
+   "net_ci_impact_max": [
+    -5.8,
+    25.4
+   ]
+  },
+  {
+   "name": "naive blend (inverse-variance; lets 13 days dominate)",
+   "gross_after_trade_costs": 46.6,
+   "ci": [
+    33.6,
+    59.6
+   ],
+   "net_impact0": 27.4,
+   "net_ci_impact0": [
+    14.4,
+    40.4
+   ],
+   "net_impact_max": 5.2,
+   "net_ci_impact_max": [
+    -7.8,
+    18.1
+   ]
+  },
+  {
+   "name": "blended: time-pooled OOS (WF windows + forward)",
+   "gross_after_trade_costs": 34.6,
+   "ci": [
+    17.6,
+    51.6
+   ],
+   "net_impact0": 15.3,
+   "net_ci_impact0": [
+    -1.6,
+    32.4
+   ],
+   "net_impact_max": -6.9,
+   "net_ci_impact_max": [
+    -23.9,
+    10.1
+   ]
+  }
+ ],
+ "forward_daily": {
+  "n_days": 12,
+  "mean": 1.889,
+  "sd": 0.823,
+  "t_ci": [
+   1.37,
+   2.41
+  ],
+  "days": {
+   "2026-10-28": 2.35,
+   "2026-10-29": 2.96,
+   "2026-10-30": 1.77,
+   "2026-10-31": 2.19,
+   "2026-11-01": 2.46,
+   "2026-11-02": 1.4,
+   "2026-11-03": 2.02,
+   "2026-11-04": -0.02,
+   "2026-11-05": 0.77,
+   "2026-11-06": 2.1,
+   "2026-11-07": 2.55,
+   "2026-11-08": 2.12
+  },
+  "share_negative_hours": 0.256
+ },
+ "forward_bootstrap": {
+  "runs": [
+   {
+    "block": 12,
+    "B": 2000,
+    "seed": 1,
+    "lo_day": 1.345,
+    "hi_day": 2.307
+   },
+   {
+    "block": 12,
+    "B": 2000,
+    "seed": 2,
+    "lo_day": 1.355,
+    "hi_day": 2.29
+   },
+   {
+    "block": 12,
+    "B": 2000,
+    "seed": 3,
+    "lo_day": 1.347,
+    "hi_day": 2.285
+   },
+   {
+    "block": 12,
+    "B": 2000,
+    "seed": 4,
+    "lo_day": 1.354,
+    "hi_day": 2.292
+   },
+   {
+    "block": 12,
+    "B": 5000,
+    "seed": 1,
+    "lo_day": 1.342,
+    "hi_day": 2.316
+   },
+   {
+    "block": 12,
+    "B": 5000,
+    "seed": 2,
+    "lo_day": 1.351,
+    "hi_day": 2.291
+   },
+   {
+    "block": 12,
+    "B": 5000,
+    "seed": 3,
+    "lo_day": 1.337,
+    "hi_day": 2.298
+   },
+   {
+    "block": 12,
+    "B": 5000,
+    "seed": 4,
+    "lo_day": 1.347,
+    "hi_day": 2.297
+   },
+   {
+    "block": 24,
+    "B": 2000,
+    "seed": 1,
+    "lo_day": 1.311,
+    "hi_day": 2.314
+   },
+   {
+    "block": 24,
+    "B": 2000,
+    "seed": 2,
+    "lo_day": 1.297,
+    "hi_day": 2.31
+   },
+   {
+    "block": 24,
+    "B": 2000,
+    "seed": 3,
+    "lo_day": 1.322,
+    "hi_day": 2.297
+   },
+   {
+    "block": 24,
+    "B": 2000,
+    "seed": 4,
+    "lo_day": 1.297,
+    "hi_day": 2.317
+   },
+   {
+    "block": 24,
+    "B": 5000,
+    "seed": 1,
+    "lo_day": 1.303,
+    "hi_day": 2.321
+   },
+   {
+    "block": 24,
+    "B": 5000,
+    "seed": 2,
+    "lo_day": 1.304,
+    "hi_day": 2.324
+   },
+   {
+    "block": 24,
+    "B": 5000,
+    "seed": 3,
+    "lo_day": 1.301,
+    "hi_day": 2.309
+   },
+   {
+    "block": 24,
+    "B": 5000,
+    "seed": 4,
+    "lo_day": 1.309,
+    "hi_day": 2.318
+   }
+  ],
+  "conservative_lo_day": 1.297,
+  "conservative_hi_day": 2.324,
+  "mean_day": 1.826
+ },
+ "forward_last7": {
+  "mean_day": 1.438,
+  "ci_day": [
+   0.6,
+   2.25
+  ],
+  "daily": [
+   1.99,
+   0.39,
+   -0.13,
+   2.85,
+   1.81,
+   2.98,
+   0.17
+  ],
+  "n_hours": 168
+ },
+ "walkforward": {
+  "n_trades": 14,
+  "months": 10.63,
+  "oos_start": "2025-12-07 22:00",
+  "oos_end": "2026-10-27 12:00",
+  "total_net": 365.0,
+  "per_month": 34.33,
+  "trade_bootstrap_ci": [
+   11.7,
+   58.3
+  ],
+  "n_windows": 11,
+  "window_pnl": [
+   86.1,
+   -8.1,
+   18.8,
+   60.7,
+   -5.5,
+   0.0,
+   55.0,
+   35.6,
+   32.7,
+   38.2,
+   51.5
+  ],
+  "window_mean": 33.18,
+  "window_t_ci": [
+   13.1,
+   53.2
+  ],
+  "window_bootstrap_ci": [
+   16.6,
+   50.3
+  ],
+  "positive_windows": 8,
+  "window_min": -8.1,
+  "window_median": 35.6,
+  "window_max": 86.1,
+  "top3": [
+   83.0,
+   81.5,
+   63.8
+  ],
+  "top3_share": 0.626,
+  "per_month_ex_top3": 12.85,
+  "ex_top3_trade_bootstrap_ci": [
+   -0.3,
+   28.4
+  ],
+  "fund_total": 460.9,
+  "model_costs_total": 95.0,
+  "model_cost_per_roundtrip": 6.78,
+  "liq": 0
+ }
+}
