@@ -1,5 +1,6 @@
-"""The paper config with the 72 h measured costs (Jenson, 30 Oct 2026: paper only): IOC hedges at once, legging 3.0 bps,
-80% IOC share, so the entry bar is 0.00139 %/h; the live template and the code defaults keep the old model."""
+"""The paper config with the 72 h measured costs (Jenson, 30 Oct 2026: paper only): IOC hedges at once, legging 3.2 bps,
+80% IOC share (calibrated 9 Nov 2026, docs/delta-neutral-costs.md), so the entry bar is 0.00142 %/h; the live template carries the
+same model, the code defaults keep the old one."""
 from pathlib import Path
 
 import pytest
@@ -21,10 +22,10 @@ def test_the_paper_config_hedges_with_iocs_and_prices_entries_at_the_measured_co
     d = cfg["dn"]
     assert cfg["mode"] == "paper" and not cfg.get("live")
     assert d["hedge_env"] == "rh" and d["hedge"]["mode"] == "taker"
-    assert d["costs_bps"]["legging"] == 3.0 and d["costs_bps"]["hedge_taker_share"] == 0.8
-    assert one_way_cost_bps(cfg) == pytest.approx(1.5 + 0.0 + 0.5 + 3.0)          # TxFlow maker + IOC + legging
+    assert d["costs_bps"]["legging"] == 3.2 and d["costs_bps"]["hedge_taker_share"] == 0.8
+    assert one_way_cost_bps(cfg) == pytest.approx(1.5 + 0.0 + 0.8 * 0.5 + 3.2)          # TxFlow maker + IOC + legging
     pl = Planner(cfg)
-    assert pl.net_rate(0.00139) == pytest.approx(0.00139 - 2 * 0.05 / 72, abs=1e-6)  # the bar: ~0.00139 %/h
+    assert pl.net_rate(0.00142) == pytest.approx(0.00142 - 2 * 0.051 / 72, abs=1e-6)  # the bar: ~0.00142 %/h
 
 
 def test_a_carry_that_cleared_the_old_bar_does_not_enter_on_the_paper_config(tmp_path):
@@ -45,10 +46,12 @@ def test_a_carry_that_cleared_the_old_bar_does_not_enter_on_the_paper_config(tmp
     assert new_paper["ETH"].dir == 0 and new_paper["SOL"].dir == 1             # the measured one only SOL
 
 
-def test_live_keeps_the_old_model_until_jenson_decides():
-    """Paper only: the live template and the code defaults are unchanged (maker-first, legging 1.0, 30% IOC)."""
+def test_live_template_carries_the_calibrated_model_and_the_code_defaults_keep_the_old_one():
+    """The live template: IOC hedges, legging 3.2, 80% IOC share (above the cost floor); the code defaults stay old
+    (maker-first, legging 1.0, 30% IOC), which `lbot.dn check` flags."""
     live = dncfg.load_dn_config(str(ROOT / "config.dn.example.yaml"))
-    assert live["dn"]["hedge"]["mode"] == "maker_first"
-    assert live["dn"]["costs_bps"]["legging"] == 1.0 and live["dn"]["costs_bps"]["hedge_taker_share"] == 0.3
+    assert live["dn"]["hedge"]["mode"] == "taker"
+    assert live["dn"]["costs_bps"]["legging"] == 3.2 and live["dn"]["costs_bps"]["hedge_taker_share"] == 0.8
+    assert dncfg.check_cost_floor(live, "live") is None
     d = dncfg.DN_DEFAULTS["dn"]
     assert d["hedge"]["mode"] == "maker_first" and d["costs_bps"]["legging"] == 1.0

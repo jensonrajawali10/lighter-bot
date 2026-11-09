@@ -1,7 +1,8 @@
 # Pair bot PAPER config (TxFlow + Lighter-RH, $250 a venue) with the 72 h matrix's measured costs (Jenson, 30 Oct 2026:
 # paper only). Copy to config.dn-paper.yaml (git-ignored) and launch with
 #   .venv\Scripts\python.exe tools\make_dn_shortcuts.py --paper-config config.dn-paper.yaml   then  explorer.exe dn-paper-paper.lnk
-# The live template (config.dn.example.yaml) and the code defaults keep the old model until Jenson decides for live.
+# The live template (config.dn.example.yaml) carries the same calibrated cost model; the code defaults keep the old one
+# (2.65 bps), which `lbot.dn check` flags (paper: warning, testnet/live: refused).
 mode: paper
 env: txflow
 live: false
@@ -12,6 +13,7 @@ dn:
   leverage: {txflow: 10, hedge: 10}   # 72 h: 10x had the lowest cost per TxFlow point (one entry, small sample)
   hedge: {mode: taker}                # IOC hedges at once: same cost as maker-first (5.1 vs 5.0 bps per $), hedged in
                                       # 0.5 s instead of 11-16 s (Lighter-RH charges no taker fee)
-  costs_bps: {legging: 3.0, hedge_taker_share: 0.8}   # measured: legging 2.2-4.8 bps (1.0 assumed), 65-86% of
-                                      # maker-first hedges ended as IOCs (0.3 assumed). One way 1.5 TxFlow maker + 0.5
-                                      # IOC slip + 3.0 legging = 5.0 bps: the entry bar is 2 x 5.0 / 72 h = 0.00139 %/h
+  costs_bps: {legging: 3.2, hedge_taker_share: 0.8}   # CALIBRATED (docs/delta-neutral-costs.md, 9 Nov 2026): realized one-way
+                                      # cost 5.1 bps, 95% CI 4.0-6.3 (n=164 trade clusters, both hedge modes). Model: 1.5
+                                      # TxFlow maker + 0.4 IOC slip (0.8 x 0.5) + 3.2 legging = 5.1 bps; the entry bar is
+                                      # 2 x 5.1 / 72 h = 0.00142 %/h. `lbot.dn check` refuses testnet/live below 4.0 bps

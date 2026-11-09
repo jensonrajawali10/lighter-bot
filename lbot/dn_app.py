@@ -29,7 +29,7 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
-from . import awake, singleton
+from . import alerts, awake, singleton
 from . import config as core
 from .console import Console
 from .envs import EnvError, get_env
@@ -39,10 +39,10 @@ from .marketdata import LighterFeed, Rest, load_specs
 from .orders import Fill, LiveOrder
 from .paper import PaperExchange
 from .ratelimit import SlidingWindow
-from .risk import DayStore, RiskManager
+from .risk import DayStore
 from .strategies import dn_config as dncfg
 from .strategies.delta_neutral import HEDGE, TX, FundingBook, Leg, PairController
-from .strategies.dn_risk import LegRisk
+from .strategies.dn_risk import LegRisk, PairRisk
 
 log = logging.getLogger("lbot.dn.app")
 
@@ -167,6 +167,9 @@ class DnApp:
     async def build(self) -> None:
         cfg, mode = self.cfg, self.mode
         dncfg.check_pair_gate(cfg, mode, self.live_flag)
+        for warn in (*dncfg.check_hard_ceilings(cfg, mode), dncfg.check_cost_floor(cfg, mode)):   # testnet/live: raise
+            if warn:
+                log.warning("config (paper, not refused): %s", warn)
         self.venue = dncfg.hedge_venue(cfg)
         tx_env = get_env(cfg["env"])
         tx_creds = h_creds = None
@@ -247,7 +250,7 @@ class DnApp:
         acct = "paper" if mode == "paper" else tx_creds.account[-8:]
         tx_risk = LegRisk(dncfg.leg_risk_params(cfg, TX), cap, tx_specs, self.root, leg=TX, dn=cfg["dn"])
         hl_risk = LegRisk(dncfg.leg_risk_params(cfg, HEDGE), hl_cap, h_specs, self.root, leg=HEDGE, dn=cfg["dn"])
-        pair = RiskManager(dncfg.leg_risk_params(cfg), cap + hl_cap, tx_specs, self.root,
+        pair = PairRisk(dncfg.leg_risk_params(cfg), cap + hl_cap, tx_specs, self.root,
                            day_store=DayStore(None if mode == "paper" else
                                               self.root / "state" / f"{self.channel}-day-{cfg['env']}-{acct}.json"))
         for ex, r in ((tx_ex, tx_risk), (hl_ex, hl_risk)):
@@ -469,6 +472,7 @@ class DnApp:
     # ------------------------------------------------------------------ run
     async def run(self, hours: float | None = None) -> None:
         await self.build()
+        alerts.configure("dn", self.channel, self.mode)
         awake.hold()
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGINT, signal.SIGTERM):
@@ -487,6 +491,7 @@ class DnApp:
                 break
             await asyncio.sleep(0.2)
         self.ctl.sync_plans_to_positions()
+        self.ctl.on_gap_reseed = self._reseed_carry
         log.info("pair ready: %s on %s + %s (%s)", self.cfg["markets"], self.cfg["env"],
                  self.cfg["dn"]["hedge_env"], self.mode)
         self.tasks.append(asyncio.create_task(self.ctl.run(), name="engine-dn"))
@@ -499,6 +504,10 @@ class DnApp:
                 if deadline and time.time() >= deadline:
                     log.info("requested run length reached; stopping")
                     break
+                if self.ctl.flatten_done:
+                    log.info("FLATTEN done: both legs flat; exiting 0")
+                    self.exit_code = 0
+                    break
                 bad = [t for t in self.tasks if t.done() and t.get_name().startswith(("feed", "engine", "funding"))]
                 if bad:
                     for t in bad:
@@ -508,7 +517,14 @@ class DnApp:
         finally:
             await self.shutdown()
 
-    async def _seed_carry(self) -> None:
+    async def _reseed_carry(self, gap_s: float) -> None:
+        """After a long stall (dn.stall.reseed_after_h): start the carry EMAs again from settled history. Only where a
+        history source exists (dYdX primary + Lighter hedge); elsewhere the EMA is kept, and FundingBook caps what any
+        one poll can move it, so a 40 h sleep no longer jumps it."""
+        self.journal.write("carry-reseed", gap_s=round(gap_s))
+        await self._seed_carry(force=True)
+
+    async def _seed_carry(self, force: bool = False) -> None:
         """dn.carry.seed_h (dYdX primary, Lighter hedge): start the carry EMAs from that many hours of settled
         hourly funding (dYdX historicalFunding, Lighter /api/v1/fundings), so the trailing mean exists from the
         first minute instead of from one poll (audit 8, M4). A market restored from the state file keeps its EMA.
@@ -521,7 +537,7 @@ class DnApp:
         since = (int(now // 3600) - h) * 3600
         env = get_env(self.cfg["dn"]["hedge_env"])
         for s in self.cfg["markets"]:
-            if self.fb.carry(s) is not None:
+            if self.fb.carry(s) is not None and not force:
                 continue
             try:
                 async with DydxRest(self.denv) as dr:
@@ -534,6 +550,8 @@ class DnApp:
                       (1.0 if x.get("direction") == "long" else -1.0) * float(x["rate"])   # PERCENT/h magnitude
                       for x in r.get("fundings") or []}
                 rows = [(t, li[t] - dy[t]) for t in sorted(set(dy) & set(li))]     # carry = hedge - primary
+                if force and rows:
+                    self.fb.forget(s)                  # only once the history is in hand: a failed read keeps the EMA
                 self.fb.seed(s, rows)
                 self.journal.write("carry-seed", sym=s, hours=len(rows), dydx_hours=len(dy), hedge_hours=len(li),
                                    carry_ema=self.fb.carry(s), carry_exit=self.fb.carry_exit(s),
@@ -558,8 +576,14 @@ class DnApp:
         log.info("shutting down")
         awake.release()
         if self.ctl is not None:
+            clean = self.exit_code == 0 and self.ctl.fatal is None and not self.ctl.flatten_done
             self.ctl.request_stop()
             try:
+                if clean and self.cfg["dn"]["exit"]["flatten_on_exit"]:
+                    # a CLEAN exit only (run length, SIGINT/SIGTERM); a crash or FATAL restart never flattens
+                    ok = await self.ctl.flatten_now("flatten_on_exit",
+                                                    float(self.cfg["dn"]["exit"]["flatten_timeout_s"]))
+                    log.warning("flatten on exit: %s", "both legs flat" if ok else "NOT flat: positions stay open")
                 await self.ctl.cancel_all("shutdown")
                 await self.ctl.drain(5.0)                  # fills that land while the cancels travel get hedged
                 if any(o.status != "cancelling" for l in (self.ctl.tx, self.ctl.hl) for o in l.exchange.live_orders()):
@@ -586,6 +610,10 @@ class DnApp:
                     await r
             except Exception:  # noqa: BLE001
                 log.exception("stopper")
+        try:
+            alerts.flush(3.0)
+        except Exception:  # noqa: BLE001
+            log.exception("alerts.flush")
         self.journal.close()
 
 

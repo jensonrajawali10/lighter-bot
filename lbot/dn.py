@@ -59,6 +59,17 @@ def main(argv=None) -> int:
                 print(f"mode {m}: gate OPEN")
             except EnvError as e:
                 print(f"mode {m}: gate says: {e}")
+        for m in dict.fromkeys((mode, "testnet", "live")):
+            try:
+                bad = dncfg.check_hard_ceilings(cfg, m)
+                print(f"mode {m}: hard ceilings {'WARN (paper unaffected): ' + '; '.join(bad) if bad else 'ok'}")
+            except EnvError as e:
+                print(f"mode {m}: {e}")
+            try:
+                w = dncfg.check_cost_floor(cfg, m)
+                print(f"mode {m}: cost model {'ok' if w is None else 'WARN: ' + w}")
+            except EnvError as e:
+                print(f"mode {m}: {e}")
         d = cfg["dn"]
         print(f"mode={mode} env={cfg['env']} hedge_env={d['hedge_env']} ({dncfg.hedge_venue(cfg)}) "
               f"live_key1={cfg['live']} permission={cfg['txflow']['bot_permission_confirmed']} "

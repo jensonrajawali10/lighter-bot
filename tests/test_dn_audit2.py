@@ -140,8 +140,13 @@ async def test_n6_a_silent_safety_loop_stops_new_orders_then_stops_the_bot(tmp_p
     hlf.touch()
     await ctl.tick()                                          # safety loop last ran 5 s ago
     assert tx_ex.submitted == n
-    clock.advance(60)
-    assert await ctl.tick() is True and ctl.fatal and ctl._stop_req
+    for _ in range(13):                                       # the MAIN loop keeps running (5 s ticks, no gap of
+        clock.advance(5)                                      # its own); only the safety loop is silent
+        txf.touch()
+        hlf.touch()
+        if await ctl.tick() is True:
+            break
+    assert ctl.fatal and ctl._stop_req
 
 
 # ---------------------------------------------------------------- N8: tuner samples are attributed correctly

@@ -25,9 +25,11 @@ dn:
   hedge_capital_usd: 250    # collateral on Lighter-RH (USDG)
   leverage: {txflow: 5, hedge: 5}   # Jenson's manual setting goes here; up to each venue's max (checked at start)
   budget: {weekly_cost_usd: 2.5}    # net cost (fees + legging + trims - funding) per week above this: hold-only
+  costs_bps: {legging: 3.2, hedge_taker_share: 0.8}   # calibrated one-way cost 5.1 bps (CI 4.0-6.3): docs/delta-neutral-costs.md
   turnover: daily           # min hold 4 h; sizes checked daily (only ever UP into free room)
   hedge:
-    mode: maker_first       # rest at the Lighter touch; IOC only after 15 s or a 4 bps run
+    mode: taker             # IOC at once: same measured cost as maker-first (5.1 vs 5.1 bps), hedged in 0.5 s not 11-16 s
+                            # (maker_first: rest at the Lighter touch; IOC only after 15 s or a 4 bps run)
     taker_cap_usd_day: 2000 # IOC hedge notional per UTC day above this: hold-only until tomorrow
   deleverage: {move_k: 3.0, min_pct: 1.5}   # trim both legs when a leg is within 3 x the 1 h move of liquidation
   collateral: {low_free_pct: 10, high_free_pct: 30}   # alert: how much to move, which way (manual transfer)
