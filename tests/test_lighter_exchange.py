@@ -346,7 +346,7 @@ async def test_reconcile_cancels_orphans_and_drops_ghosts(ex, clock):
 
     async def rest_get(path, params=None, headers=None):
         if path == "/api/v1/accountActiveOrders":
-            return {"orders": [{"market_index": BTC.market_id, "client_order_index": 777, "is_ask": True,
+            return {"orders": [{"market_index": BTC.market_id, "client_order_index": 10 ** 13 + 777, "is_ask": True,
                                 "price": "80500.0", "remaining_base_amount": "0.001",
                                 "initial_base_amount": "0.001"}]}
         return await FakeRest.get(ex.rest_fake, path, params, headers)
@@ -354,7 +354,7 @@ async def test_reconcile_cancels_orphans_and_drops_ghosts(ex, clock):
     ex.signer.signed.clear()
     await ex.reconcile()
     assert 1 not in ex.orders                                       # ghost: not on the exchange any more
-    assert [kw["cid"] for k, kw in ex.signer.signed if k == "cancel"] == [777]   # orphan cancelled
+    assert [kw["cid"] for k, kw in ex.signer.signed if k == "cancel"] == [10 ** 13 + 777]   # own-range orphan cancelled
 
 
 @pytest.mark.asyncio

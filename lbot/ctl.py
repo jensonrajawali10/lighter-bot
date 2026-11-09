@@ -9,10 +9,13 @@ and prints the bot's answer from logs/console-replies.txt:
     python -m lbot.ctl kill             pause + cancel every resting order
     python -m lbot.ctl resume
     python -m lbot.ctl flatten          pause + reduce-only exit of every position
+    python -m lbot.ctl exit             clean exit (flattens first on testnet/live, see exit.flatten_on_exit)
     python -m lbot.ctl quote off BTC
 
 Exit code 0 on an answer, 1 when the bot did not answer within --wait seconds. The STOP file is
-separate: create it to halt the bot whatever this does.
+separate: create it to halt the bot whatever this does (cancel everything, keep positions, exit 0). A FLATTEN
+file beats STOP: the bot closes every position with reduce-only orders, writes logs/flattened-<channel>.json and
+exits 0.
 """
 from __future__ import annotations
 

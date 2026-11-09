@@ -16,7 +16,7 @@ from pathlib import Path
 
 import aiohttp
 
-from . import awake
+from . import alerts, awake
 from . import config as cfgmod
 from . import singleton
 from .config import Creds, check_creds_match, check_live_gate, install_secret_filter
@@ -31,6 +31,10 @@ from .reference import Reference, build_sources
 from .risk import DayStore, RiskManager
 
 log = logging.getLogger("lbot.app")
+
+# the delta-neutral pair bot's mutexes (lbot/dn_app.py DN_BOT): one pair bot and one market maker must never share
+# an account on ANY venue (each would cancel the other's orders as orphans and adopt its positions)
+DN_MUTEX = {"live": "Global\\lbot-dn-live-bot", "testnet": "Global\\lbot-dn-testnet-bot"}
 
 
 def setup_logging(root: Path, channel: str) -> None:
@@ -69,6 +73,7 @@ class App:
         self.creds: Creds | None = None
         self.extra_stoppers: list = []
         self.exit_code = 0
+        self.clean_exit: str | None = None      # why a CLEAN exit was asked for ("deadline", "console"); None = a crash
 
     # ------------------------------------------------------------------ build
     def _reference(self) -> Reference:
@@ -80,6 +85,7 @@ class App:
         cfg, mode = self.cfg, self.mode
         env = get_env(cfg["env"])
         check_live_gate(cfg, mode, self.live_flag)          # raises unless the right keys are present
+        cfgmod.check_hard_ceilings(cfg, mode)               # testnet/live never above the ceilings in code
         if mode != "paper" and cfg["limits"].get("tier") == "premium" and not cfg["limits"].get("premium_confirmed"):
             raise EnvError("limits.tier premium raises the request budget past Standard's 60/min: only on an "
                            "account that IS Premium. Set limits.premium_confirmed: true after checking it")
@@ -95,10 +101,10 @@ class App:
         mutex = singleton.BOT[mode] + ((f"-{cfg['env']}" + (f"-{tag}" if tag else "")) if mode == "paper" else "")
         if not singleton.acquire(mutex, fail_closed=(mode != "paper")):
             raise EnvError(f"another {mode} bot is already running on this machine (named mutex held)")
-        # the delta-neutral pair bot also trades TxFlow (its mutex: dn_app.DN_BOT); two bots on one TxFlow
-        # account would cancel each other's orders as orphans and adopt each other's positions
-        if mode != "paper" and env.venue == "txflow" and singleton.held_elsewhere(f"Global\\lbot-dn-{mode}-bot"):
-            raise EnvError(f"the delta-neutral pair bot is running in {mode} mode: one bot per TxFlow account")
+        # the delta-neutral pair bot (its mutex: dn_app.DN_BOT) trades Lighter and TxFlow too: refuse to start while
+        # one of the same mode holds its mutex, on every venue (it takes ours first and looks for the maker's)
+        if mode != "paper" and singleton.held_elsewhere(DN_MUTEX[mode]):
+            raise EnvError(f"the delta-neutral pair bot is running in {mode} mode: one bot per {env.venue} account")
         readonly = bool(mode == "paper" and cfg["paper"]["readonly_ws"])
         if env.venue == "txflow":
             from .txflow_marketdata import TxFlowFeed, TxRest, load_specs_txflow
@@ -211,6 +217,7 @@ class App:
     # ------------------------------------------------------------------ run
     async def run(self, hours: float | None = None) -> None:
         await self.build()
+        alerts.configure("lbot-mm", self.channel, self.mode)
         awake.hold()
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGINT, signal.SIGTERM):
@@ -233,19 +240,75 @@ class App:
                 self.tasks.append(asyncio.create_task(self._lpp_loop(), name="lpp"))
         deadline = time.time() + hours * 3600 if hours else None
         try:
-            while not self.stop_event.is_set():
-                await asyncio.sleep(0.5)
-                if deadline and time.time() >= deadline:
-                    log.info("requested run length reached; stopping")
-                    break
-                if any(t.done() and t.get_name().startswith(("feed", "engine")) for t in self.tasks):
-                    bad = [t for t in self.tasks if t.done() and t.get_name().startswith(("feed", "engine"))]
-                    for t in bad:
-                        log.error("task %s ended: %r", t.get_name(), t.exception() if not t.cancelled() else "cancelled")
-                    self.exit_code = 1                      # abnormal: the supervisor restarts us
-                    break
+            await self.watch(deadline)
         finally:
             await self.shutdown()
+
+    async def watch(self, deadline: float | None) -> None:
+        """Supervise until something ends the run, and set exit_code: 0 for a deadline, `exit` from the console,
+        SIGINT/SIGTERM, an engine that ended on purpose (STOP file: orders cancelled, positions kept; FLATTEN
+        file: flat, marker written), 1 for a crash (a feed or engine task that died)."""
+        while not self.stop_event.is_set():
+            await asyncio.sleep(0.5)
+            if deadline and time.time() >= deadline:
+                log.info("requested run length reached; stopping")
+                self.clean_exit = self.clean_exit or "deadline"
+                break
+            if self.clean_exit:
+                break
+            if self.engines and all(e.finished for e in self.engines.values()):
+                self._write_flatten_marker()
+                self.clean_exit = "kill-file"
+                break
+            bad = [t for t in self.tasks if t.done() and t.get_name().startswith(("feed", "engine"))
+                   and not self._ended_on_purpose(t)]
+            if bad:
+                for t in bad:
+                    log.error("task %s ended: %r", t.get_name(), t.exception() if not t.cancelled() else "cancelled")
+                self.exit_code = 1                      # abnormal: the supervisor restarts us (no flatten: it adopts)
+                break
+
+    def _ended_on_purpose(self, t: asyncio.Task) -> bool:
+        e = self.engines.get(t.get_name()[len("engine-"):]) if t.get_name().startswith("engine-") else None
+        return bool(e is not None and e.finished)
+
+    def request_clean_exit(self, why: str = "console") -> None:
+        """`ctl exit`: a clean exit (flattens first when exit.flatten_on_exit says so)."""
+        self.clean_exit = self.clean_exit or why
+
+    def _write_flatten_marker(self) -> None:
+        """logs/flattened-<channel>.json once every engine is flat because of the FLATTEN file."""
+        if not any(e.finished == "flattened" for e in self.engines.values()):
+            return
+        engines = list(self.engines.values())
+        pos = (engines[0].flattened_positions if len(engines) == 1
+               else {e.name: e.flattened_positions for e in engines})
+        try:
+            logs = self.root / "logs"
+            logs.mkdir(parents=True, exist_ok=True)
+            path = logs / f"flattened-{self.channel}.json"
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"t": time.time(), "ok": True, "positions": pos}), encoding="utf-8")
+            tmp.replace(path)
+        except OSError:
+            log.exception("could not write the flattened marker")
+
+    async def flatten_all(self) -> bool:
+        """Clean exit with exit.flatten_on_exit: flatten-only mode on every engine, then wait until all are flat.
+        Bounded by exit.flatten_timeout_s: past it, a crit alert and False (the caller exits non-zero with the
+        orders cancelled and the positions open: the next start adopts them)."""
+        ex = self.cfg["exit"]
+        for e in self.engines.values():
+            e.begin_flatten("clean exit: flattening")
+        t_end = time.monotonic() + float(ex["flatten_timeout_s"])
+        while time.monotonic() < t_end:
+            if all(e.is_flat() for e in self.engines.values()):
+                return True
+            await asyncio.sleep(0.2)
+        left = {e.name: {s: e.pos_units(s) for s in e.specs if abs(e.pos_units(s)) > 1e-12}
+                for e in self.engines.values()}
+        alerts.alert("crit", "flatten-incomplete", f"clean exit: NOT FLAT after {ex['flatten_timeout_s']:.0f} s: {left}")
+        return False
 
     async def _heartbeat(self) -> None:
         """One status line to bot.log every 30 s (the supervisor watches this file's mtime)."""
@@ -297,6 +360,14 @@ class App:
 
     async def shutdown(self) -> None:
         log.info("shutting down")
+        if self.clean_exit and self.clean_exit != "kill-file" and cfgmod.flatten_on_exit(self.cfg, self.mode):
+            # only a clean exit flattens; a crash, SIGINT or SIGTERM never does (the next start adopts positions)
+            try:
+                if not await self.flatten_all():
+                    self.exit_code = 3
+            except Exception:  # noqa: BLE001
+                log.exception("flatten on exit failed")
+                self.exit_code = 3
         awake.release()
         for e in self.engines.values():
             e.request_stop()
@@ -325,6 +396,12 @@ class App:
                 write_paper_summary(self, final=True)
             except Exception:  # noqa: BLE001
                 log.exception("final paper summary failed")
+        if self.clean_exit and self.exit_code == 0:
+            alerts.alert("info", "exit:clean", f"{self.channel}: clean exit ({self.clean_exit})")
+        try:
+            alerts.flush()
+        except Exception:  # noqa: BLE001
+            log.exception("alerts flush")
         for e in self.engines.values():
             e.journal.close()
         self.journal.close()
