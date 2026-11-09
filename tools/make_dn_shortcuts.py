@@ -6,7 +6,8 @@ r"""Create the Explorer shortcuts that start the pair bot's supervisor windowles
     dn-live.lnk             pythonw run_dn.py --mode live   (harmless until config.dn.yaml has `live: true`
                                                              AND TxFlow's written bot permission)
 
-Usage:  .venv\Scripts\python.exe tools\make_dn_shortcuts.py [--paper-hours 24] [--paper-config FILE]
+Usage:  .venv\Scripts\python.exe tools\make_dn_shortcuts.py [--paper-hours 24] [--paper-config FILE] [--startup]
+--startup also copies each shortcut into the user's Startup folder (start at logon; see deploy/windows/README.md).
 Then:   explorer.exe dn-paper.lnk      (or double-click). Nothing is started by this script.
 """
 from __future__ import annotations
@@ -23,6 +24,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--paper-hours", type=float, default=None)
     ap.add_argument("--paper-config", default=None)
+    ap.add_argument("--startup", action="store_true", help="also copy each shortcut into the Startup folder")
     a = ap.parse_args()
     run = str(ROOT / "run_dn.py")
     paper = f'"{run}" --mode paper' + (f" --hours {a.paper_hours}" if a.paper_hours else "")
@@ -32,7 +34,7 @@ def main() -> int:
     else:
         jobs = [("dn-paper", paper), ("dn-testnet", f'"{run}" --mode testnet'), ("dn-live", f'"{run}" --mode live')]
     for name, args in jobs:
-        print("created", make(name, args))
+        print("created", make(name, args, a.startup))
     return 0
 
 

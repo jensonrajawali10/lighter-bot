@@ -1,0 +1,40 @@
+# Pair-bot (delta-neutral) supervisor. The instance is the config NAME: lbot-dn@xmr runs
+#   run_dn.py --mode ${LBOT_DN_MODE} --config config.dn-xmr.yaml     (file in /opt/lighter-bot, gitignored)
+#   sudo systemctl enable --now lbot-dn@xmr
+# Mode defaults to paper. For testnet/live: `sudo systemctl edit lbot-dn@xmr` and add
+#   [Service]
+#   Environment=LBOT_DN_MODE=testnet
+# Add hours the same way: override ExecStart (empty `ExecStart=` first) and append `--hours 24`.
+# Same exit rules as lbot-mm@: systemd restarts only a supervisor that dies; STOP / FLATTEN / --hours / exit 2
+# make it exit 0 and stay down.
+[Unit]
+Description=lighter-bot pair bot supervisor (%i)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=900
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=lbot
+Group=lbot
+WorkingDirectory=/opt/lighter-bot
+Environment=PYTHONUNBUFFERED=1
+Environment=LBOT_RUN_DIR=/run/lbot
+Environment=LBOT_DN_MODE=paper
+RuntimeDirectory=lbot
+RuntimeDirectoryPreserve=yes
+ExecStart=/opt/lighter-bot/.venv/bin/python /opt/lighter-bot/run_dn.py --mode ${LBOT_DN_MODE} --config config.dn-%i.yaml
+Restart=on-failure
+RestartSec=30
+KillSignal=SIGTERM
+TimeoutStopSec=60
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/lighter-bot
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,37 @@
+# Market-maker supervisor. The instance is the mode:  lbot-mm@paper  |  lbot-mm@testnet  |  lbot-mm@live
+#   sudo systemctl enable --now lbot-mm@paper
+# systemd restarts the SUPERVISOR only if it dies (non-zero exit). The supervisor itself restarts the bot, honours
+# STOP / FLATTEN, and exits 0 (so systemd leaves it down) on STOP, on a clean bot exit, on --hours and on exit 2.
+# To pass --hours / --config: `sudo systemctl edit lbot-mm@paper` and override ExecStart (clear it first with an
+# empty `ExecStart=`).
+[Unit]
+Description=lighter-bot market maker supervisor (%i)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=900
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=lbot
+Group=lbot
+WorkingDirectory=/opt/lighter-bot
+Environment=PYTHONUNBUFFERED=1
+Environment=LBOT_RUN_DIR=/run/lbot
+RuntimeDirectory=lbot
+RuntimeDirectoryPreserve=yes
+ExecStart=/opt/lighter-bot/.venv/bin/python /opt/lighter-bot/run_bot.py --mode %i
+Restart=on-failure
+RestartSec=30
+KillSignal=SIGTERM
+TimeoutStopSec=60
+# the supervisor needs to write only inside the install dir (logs/, state/, data/) and /run/lbot
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/lighter-bot
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
