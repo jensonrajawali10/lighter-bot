@@ -1,5 +1,14 @@
-# dYdX v4 order client: install ONLY on the trading host / in CI (an ephemeral runner), never by Claude on the laptop.
-# SUPPLY CHAIN: PyPI advisory GHSA-4f84-67cv-qrv3: release 1.1.5.post1 was published from a compromised account and
-# contains malicious code. Pin exactly 1.1.6 and never install 1.1.5.post1. Verify with `pip download` + hash
-# review before the first install on a machine that holds a trader key.
-dydx-v4-client==1.1.6
+# dYdX v4 order client. Install ONLY on the trading host (Jenson's decision) or in CI (an ephemeral runner);
+# never on the laptop by Claude. Paper mode never imports it.
+#
+# SUPPLY CHAIN (checked 9 Nov 2026):
+# - PyPI dydx-v4-client 1.1.5.post1 was uploaded from a compromised account with a malicious loader
+#   (advisory GHSA-4f84-67cv-qrv3 / PYSEC-2026-1).
+# - The advisory's affected range also lists PyPI 1.1.6, and the official repository still declares version 1.1.5 at
+#   every commit since: PyPI 1.1.6 cannot be traced to the official source.
+# - So the client comes from the OFFICIAL repository (github.com/dydxprotocol/v4-clients) at a pinned commit, not
+#   from PyPI. Commit e761be3e (27 Apr 2026, "feat(py): Add scale order support") is the source the adapter was
+#   written against. Its pyproject declares version 1.1.5 and v4-proto ^9.4.0.
+# Needs git on the machine: pip install -r requirements.txt -r requirements-dydx.txt
+dydx-v4-client @ git+https://github.com/dydxprotocol/v4-clients@e761be3e2c0ad5455942acacebea6819dcd02786#subdirectory=v4-client-py-v2
+v4-proto==9.6.1

@@ -5,7 +5,8 @@
 
 .env (in --root, default the repo folder): DYDX_ENV=dydx_testnet, DYDX_ADDRESS, DYDX_SUBACCOUNT, DYDX_TRADER_PRIVATE_KEY,
 DYDX_AUTHENTICATOR_ID. The testnet subaccount needs USDC from the faucet (faucet.v4testnet.dydx.exchange).
-Needs the real client: pip install dydx-v4-client==1.1.6 (a venv of its own; see docs/dydx-adapter.md).
+Needs the real client: pip install -r requirements.txt -r requirements-dydx.txt (official source, pinned commit; see
+docs/dydx-adapter.md).
 
 Steps (each PASS / FAIL / SKIP), every order the minimum size (about $3):
   1 keys            .env is dydx_testnet, no mnemonic / owner key, trader key + authenticator id load (never printed)

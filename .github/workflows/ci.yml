@@ -30,3 +30,28 @@ jobs:
       - name: lighter-sdk native signer loads (keyless; tools/check_signer.py)
         if: runner.os == 'Linux'
         run: python tools/check_signer.py
+
+  dydx-client:
+    # The dYdX order adapter against the REAL official client, built from github.com/dydxprotocol/v4-clients at the
+    # commit pinned in requirements-dydx.txt (never PyPI: 1.1.5.post1 there was malicious, 1.1.6 is untraceable).
+    # Offline only: orders are built and a tx is signed with a throwaway key; nothing is broadcast; no secrets here.
+    name: dYdX adapter vs the real client (ubuntu, py3.12)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install requirements + the pinned official dYdX client
+        run: python -m pip install -r requirements.txt -r requirements-dydx.txt
+      - name: Real-client tests (must run, not skip)
+        shell: bash
+        run: |
+          set -o pipefail
+          python -c "import dydx_v4_client, sys; print('dydx_v4_client', dydx_v4_client.__file__)"
+          python -m pytest -q -p no:cacheprovider -rA tests/test_dydx_client_real.py | tee real.txt
+          if grep -q "SKIPPED" real.txt; then echo "real-client tests were skipped"; exit 1; fi

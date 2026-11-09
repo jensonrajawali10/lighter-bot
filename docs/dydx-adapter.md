@@ -14,7 +14,7 @@ a fake chain/indexer and against the real client's source (read, not run). First
 | `lbot/dydx.py` | `DydxEnv` gained `node_grpc`, `chain_id`, `fee_denom`, `chain_denom` |
 | `lbot/strategies/dn_config.py` | `check_pair_gate` rules, `check_dydx_taker_only`, `check_lighter_mainnet_hedge` |
 | `lbot/dn_app.py` | `_dydx_exchange()`, dYdX creds branch in `build()` (non-paper), `DYDX_TRADER_PRIVATE_KEY` in `TRADING_KEYS` |
-| `requirements-dydx.txt` | `dydx-v4-client==1.1.6` |
+| `requirements-dydx.txt` | `dydx-v4-client` from github.com/dydxprotocol/v4-clients at commit `e761be3e` (declares 1.1.5), `v4-proto==9.6.1` |
 | `tests/test_dydx_exchange.py` (+ `tests/dydx_fakes.py`) | 45 offline tests |
 | `tests/test_dydx_client_real.py` | runs only where the real client imports (CI) |
 
@@ -80,7 +80,7 @@ The bot holds only a TRADER key + an authenticator id + your PUBLIC address. Nev
 
 ## What is verified where
 
-| | Offline (here) | Testnet (selftest) | CI (real 1.1.6) |
+| | Offline (here) | Testnet (selftest) | CI (real client, pinned commit) |
 |---|---|---|---|
 | quantums/subticks math, rounding, client ids, idempotent resend, sequence-retry logic, expiry, dedupe, gate, creds, taker-only | yes (fake world) | | |
 | the signer's use of `Market`, `TxOptions`, `Wallet`, proto fields, constants, offline signing with an authenticator extension | no | | yes (`test_dydx_client_real.py`) |
@@ -96,7 +96,9 @@ CI workflow suggestion (not added): a job on `ubuntu-latest`, `pip install -r re
 ## Supply chain
 
 PyPI advisory **GHSA-4f84-67cv-qrv3**: `dydx-v4-client` **1.1.5.post1** was published from a compromised account and contains malicious
-code. This repo pins **1.1.6** (`requirements-dydx.txt`), and only `lbot/dydx_signer.py` imports it, lazily: paper mode never loads it
+code. The advisory's range also lists PyPI **1.1.6**, and the official repository still declares 1.1.5 at every commit since, so PyPI
+1.1.6 cannot be traced to the official source. This repo therefore installs the client from **github.com/dydxprotocol/v4-clients at
+commit e761be3e** (`requirements-dydx.txt`; CI asserts the source and commit), and only `lbot/dydx_signer.py` imports it, lazily: paper mode never loads it
 (`test_paper_and_the_adapter_never_import_dydx_v4_client`). Do not install it on the laptop; use CI and, if you decide so, the trading host
 (a venv of its own, hashes reviewed first).
 

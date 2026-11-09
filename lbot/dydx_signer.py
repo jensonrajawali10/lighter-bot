@@ -1,11 +1,12 @@
 """The ONLY module that imports dydx_v4_client (lazily, inside functions). Everything else talks to the
 DydxSigner port, so tests run with a fake and the trader key never travels further than RealDydxSigner.
 
-SUPPLY CHAIN: dydx-v4-client 1.1.5.post1 was a compromised upload (GHSA-4f84-67cv-qrv3). requirements-dydx.txt pins
-1.1.6. This module was written against the client's SOURCE (v4-clients/v4-client-py-v2, read on GitHub, not
-executed); tests/test_dydx_client_real.py checks the match with the real library in CI.
+SUPPLY CHAIN: PyPI dydx-v4-client 1.1.5.post1 was a compromised upload (GHSA-4f84-67cv-qrv3) and PyPI 1.1.6 is not
+traceable to the official source, so requirements-dydx.txt installs the client from github.com/dydxprotocol/v4-clients
+at commit e761be3e (declares 1.1.5). This module was written against that SOURCE (read on GitHub, not executed);
+tests/test_dydx_client_real.py checks the match with the real library in CI.
 
-Client names used (1.1.6):
+Client names used (official source, commit e761be3e):
   dydx_v4_client.network.NodeConfig(chain_id, chaintoken_denom, usdc_denom, channel)
   dydx_v4_client.node.client.NodeClient.connect(config) / place_order(wallet, order, tx_options)
       / cancel_order(wallet, order_id, good_til_block=None, good_til_block_time=None, tx_options=None)
@@ -110,8 +111,8 @@ def classify(resp) -> TxResult:
 
 
 class RealDydxSigner:
-    """Real signer over the official client. Needs `pip install dydx-v4-client==1.1.6` (never on this laptop:
-    CI and the trading host only)."""
+    """Real signer over the official client. Needs `pip install -r requirements-dydx.txt` (the official repository at
+    a pinned commit; never on this laptop: CI and the trading host only)."""
 
     def __init__(self, env, owner_address: str, subaccount: int, trader_key_hex: str, authenticator_id: int):
         self.env = env

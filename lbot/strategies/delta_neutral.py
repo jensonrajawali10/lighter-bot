@@ -1634,7 +1634,9 @@ class PairController:
                 else:
                     if any(o.status != "cancelling" for o in ex.live_orders()):
                         await self.send(leg, [CancelAll(None)], why="stall: cancel everything", urgent=True)
-                    rec = getattr(ex, "reconcile", None)
+                    # resync() is the adapters' post-stall read (Lighter: REST wins the position at once; dYdX:
+                    # chain sequence + block height + a full indexer read); plain reconcile() is the fallback
+                    rec = getattr(ex, "resync", None) or getattr(ex, "reconcile", None)
                     if rec is not None:
                         await asyncio.wait_for(rec(), timeout)
             except asyncio.CancelledError:

@@ -1,6 +1,7 @@
-"""The adapter's encoding against the REAL dydx-v4-client 1.1.6. Skipped unless `dydx_v4_client` imports (it never does
-on the trading laptop's bot venv: CI installs requirements-dydx.txt in an ephemeral runner; never install 1.1.5.post1,
-advisory GHSA-4f84-67cv-qrv3). Everything here is OFFLINE: orders are built and a transaction is signed with a random
+"""The adapter's encoding against the REAL official dYdX client (github.com/dydxprotocol/v4-clients at the commit pinned in
+requirements-dydx.txt). Skipped unless `dydx_v4_client` imports, which it never does in the laptop's bot venv: CI installs
+requirements-dydx.txt in an ephemeral runner. Never install PyPI 1.1.5.post1 (malicious, GHSA-4f84-67cv-qrv3) or 1.1.6.
+Everything here is OFFLINE: orders are built and a transaction is signed with a random
 throwaway key; nothing opens a network connection and nothing is broadcast."""
 import inspect
 import os
@@ -29,9 +30,21 @@ from v4_proto.dydxprotocol.clob.order_pb2 import Order                      # no
 DEST = {"mainnet": xmr_market(False), "testnet": xmr_market(True)}
 
 
-def test_the_package_is_the_pinned_good_release():
-    from importlib.metadata import version
-    assert version("dydx-v4-client") == "1.1.6", "pin dydx-v4-client==1.1.6 (1.1.5.post1 was malicious)"
+PINNED_COMMIT = "e761be3e2c0ad5455942acacebea6819dcd02786"
+
+
+def test_the_package_is_the_pinned_official_source():
+    """requirements-dydx.txt installs the client from github.com/dydxprotocol/v4-clients at PINNED_COMMIT, never from
+    PyPI (1.1.5.post1 there was malicious; 1.1.6 there is not traceable to the official source)."""
+    import importlib.util
+    import json
+    from importlib.metadata import distribution
+    dist = distribution("dydx-v4-client")
+    assert dist.version == "1.1.5"                         # what the official pyproject declares at the pinned commit
+    direct = json.loads(dist.read_text("direct_url.json") or "{}")
+    assert "github.com/dydxprotocol/v4-clients" in direct.get("url", ""), direct
+    assert direct.get("vcs_info", {}).get("commit_id") == PINNED_COMMIT, direct
+    assert importlib.util.find_spec("dydx_v4_client._bootstrap") is None   # the malicious upload's loader module
 
 
 def test_client_names_and_signatures_the_signer_codes_against():

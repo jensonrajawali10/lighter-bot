@@ -516,3 +516,27 @@ def test_lbot_dn_check_reports_ceilings_and_cost_floor(capsys):
     assert dn.main(["--config", str(root / "config.dn-paper.example.yaml"), "check"]) == 0
     out = capsys.readouterr().out
     assert "hard ceilings" in out and "cost model" in out
+
+
+async def test_a_stall_calls_resync_on_an_adapter_that_has_one(tmp_path, clock, sent):
+    """Integration of the lanes (9 Nov): the dYdX and Lighter adapters expose resync() as their post-stall read
+    (dYdX: sequence + block height + full indexer read; Lighter: REST wins the position at once). The pair's
+    stall handler must prefer it over a plain reconcile() for any leg without after_stall()."""
+    ctl, txf, hlf, tx_ex, hl_ex = await hedged_pair(tmp_path, clock)
+    calls = []
+
+    async def resync():
+        calls.append("resync")
+
+    async def reconcile(*a, **k):
+        calls.append("reconcile")
+
+    if hasattr(hl_ex, "after_stall"):
+        pytest.skip("hedge adapter in the fixture has after_stall")
+    hl_ex.resync = resync
+    hl_ex.reconcile = reconcile
+    clock.advance(600)
+    txf.touch()
+    hlf.touch()
+    await ctl.safety_tick()
+    assert calls == ["resync"]
