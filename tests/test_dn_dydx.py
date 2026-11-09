@@ -140,12 +140,17 @@ def test_one_direction_only_and_the_level_exit(tmp_path, clock):
     assert pl.decide("XMR", held, fb2, clock(), below_since=None)[1] == "hold"
 
 
-def test_the_dydx_leg_is_paper_only_and_live_needs_the_eligibility_flag(tmp_path):
+def test_the_dydx_leg_gate_paper_open_testnet_and_live_closed_by_default(tmp_path):
+    """Paper is open; testnet/live now go through the dYdX adapter's gate (tests/test_dydx_exchange.py has each rule):
+    the default maker config is refused (taker-only adapter), and a taker config still needs live: true etc."""
     cfg = make_cfg(tmp_path, primary_env="dydx", hedge_env="mainnet")
     dncfg.check_pair_gate(cfg, "paper", False)
     for mode in ("testnet", "live"):
-        with pytest.raises(EnvError, match="paper only"):
+        with pytest.raises(EnvError, match="taker-only"):
             dncfg.check_pair_gate(cfg, mode, mode == "live")
+    cfg["dn"]["entry"]["mode"] = "taker"
+    with pytest.raises(EnvError, match="live trading is OFF"):
+        dncfg.check_pair_gate(cfg, "live", True)
     bad = make_cfg(tmp_path)
     bad["dn"]["primary_env"] = "dydx"
     bad["dn"]["hedge_env"] = "rh_testnet"                            # real dYdX with a test hedge

@@ -217,7 +217,7 @@ def test_no_source_file_logs_or_prints_the_private_key():
         for i, line in enumerate(src.splitlines(), 1):
             if "private_key()" in line:
                 # the two places that hand the key to a signer (Lighter SDK, TxFlow AgentSigner)
-                assert p.name in ("config.py", "signer_port.py", "txflow_exchange.py"), \
+                assert p.name in ("config.py", "signer_port.py", "txflow_exchange.py", "dydx_exchange.py"), \
                     f"{p.name}:{i} touches the key: {line.strip()}"
                 assert not any(w in line for w in ("log.", "print(", "journal", "f\"", "f'")), \
                     f"{p.name}:{i}: {line.strip()}"

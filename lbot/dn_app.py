@@ -129,7 +129,8 @@ class DydxPaperExchange(DnPaperExchange):
 
 
 PAPER_EAT_S = 30.0          # dYdX pair paper: how long a taken quote stays taken in the mirror (DnPaperExchange)
-TRADING_KEYS = {"LIGHTER_API_PRIVATE_KEY", "TXFLOW_AGENT_PRIVATE_KEY", "HL_AGENT_PRIVATE_KEY"}
+TRADING_KEYS = {"LIGHTER_API_PRIVATE_KEY", "TXFLOW_AGENT_PRIVATE_KEY", "HL_AGENT_PRIVATE_KEY",
+                "DYDX_TRADER_PRIVATE_KEY"}
 RAW_KEY = re.compile(r"^(0x)?[0-9a-f]{64}$", re.I)
 PHRASE = re.compile(r"^([a-z]+\s+){11,}[a-z]+$")
 
@@ -170,12 +171,20 @@ class DnApp:
         self.venue = dncfg.hedge_venue(cfg)
         tx_env = get_env(cfg["env"])
         tx_creds = h_creds = None
+        dy_creds = None
         if mode != "paper":
             check_no_wallet_key(self.root)
-            tx_creds = core.load_txflow_creds(self.root)
-            if tx_creds.env != cfg["env"]:
-                raise EnvError(f".env TXFLOW_ENV={tx_creds.env!r} but config env is {cfg['env']!r}")
+            if dncfg.primary_venue(cfg) == "dydx":      # dYdX primary: a trade-only trader key, no TxFlow account
+                from .dydx_creds import load_dydx_creds
+                dy_creds = load_dydx_creds(self.root)
+                if dy_creds.env != cfg["dn"]["primary_env"]:
+                    raise EnvError(f".env DYDX_ENV={dy_creds.env!r} but dn.primary_env is {cfg['dn']['primary_env']!r}")
+            else:
+                tx_creds = core.load_txflow_creds(self.root)
+                if tx_creds.env != cfg["env"]:
+                    raise EnvError(f".env TXFLOW_ENV={tx_creds.env!r} but config env is {cfg['env']!r}")
             h_creds = self._hedge_creds()
+        tx_account = None if mode == "paper" else (dy_creds.address if dy_creds else tx_creds.account)
         core.install_secret_filter(tx_creds)            # registers the TxFlow agent key too (paper: none)
         if h_creds is not None and self.venue == "lighter":
             core.install_secret_filter(h_creds)         # the Lighter API key
@@ -242,9 +251,10 @@ class DnApp:
             self.hl_feed.on_trades.append(hl_ex.on_trades)        # maker hedges fill on the venue's real trades
             self.hl_feed.on_book.append(hl_ex.on_book)
         else:
-            tx_ex = await self._txflow_exchange(tx_env, tx_creds, tx_specs, tx_max)
+            tx_ex = (await self._dydx_exchange(dy_creds, tx_specs, tx_max) if dy_creds
+                     else await self._txflow_exchange(tx_env, tx_creds, tx_specs, tx_max))
             hl_ex = await self._hedge_exchange(h_creds, h_specs, h_max)
-        acct = "paper" if mode == "paper" else tx_creds.account[-8:]
+        acct = "paper" if mode == "paper" else tx_account[-8:]
         tx_risk = LegRisk(dncfg.leg_risk_params(cfg, TX), cap, tx_specs, self.root, leg=TX, dn=cfg["dn"])
         hl_risk = LegRisk(dncfg.leg_risk_params(cfg, HEDGE), hl_cap, h_specs, self.root, leg=HEDGE, dn=cfg["dn"])
         pair = RiskManager(dncfg.leg_risk_params(cfg), cap + hl_cap, tx_specs, self.root,
@@ -262,7 +272,7 @@ class DnApp:
             for ex in (tx_ex, hl_ex):
                 self.extra_stoppers.append(ex.stop)
                 await ex.start()
-            await self._check_keys(tx_ex, tx_creds, hl_ex, h_creds)
+            await self._check_keys(tx_ex, tx_creds if not dy_creds else None, hl_ex, h_creds)
         self.fb = FundingBook(cfg["dn"]["carry"]["tau_h"], time.time, cfg["dn"]["carry"].get("exit_tau_h"))
         tx_leg = Leg(TX, tx_ex, self.tx_feed, tx_specs, tx_risk, paper=(mode == "paper"), mmr=tx_mmr,
                      venue=self.primary)
@@ -274,7 +284,7 @@ class DnApp:
         h_acct = None if h_creds is None else (str(h_creds.account_index) if self.venue == "lighter"
                                                else h_creds.account)
         self.ctl = PairController(cfg, mode, tx_leg, hl_leg, self.journal, pair, self.fb, state_path=state,
-                                  tuning_path=tuning, account=None if mode == "paper" else tx_creds.account,
+                                  tuning_path=tuning, account=tx_account,
                                   hedge_account=h_acct, volguard=self._volguard())
         if mode != "paper":
             self.tx_feed.on_trades.append(self.ctl.on_tape)       # loop 3: a self-trade on the tape pauses the bot
@@ -288,7 +298,7 @@ class DnApp:
                            hedge_mmr=h_mmr, hedge_mode=cfg["dn"]["hedge"]["mode"], turnover=cfg["dn"]["turnover"],
                            alloc=cfg["dn"]["alloc"]["mode"], tuning=cfg["dn"]["tuning"]["enabled"],
                            activity_weekly_usd=cfg["dn"]["activity"]["weekly_usd"], config=cfg.get("_path"),
-                           tx_account=None if mode == "paper" else tx_creds.account,      # one-account check
+                           tx_account=tx_account,      # one-account check
                            hl_account=h_acct)
 
     def _volguard(self):
@@ -382,7 +392,10 @@ class DnApp:
         """After both adapters started: the TxFlow agent is not the account key (the adapter already checked that
         it trades for the account), and the Lighter account's L1 wallet is the configured one."""
         agent = str(getattr(tx_ex, "agent_address", "") or "").lower()
-        if not agent or agent == tx_creds.account:
+        if tx_creds is None:                            # dYdX primary: the adapter already refused an owner-key trader
+            if not agent:
+                raise EnvError("the dYdX adapter reported no trader address")
+        elif not agent or agent == tx_creds.account:
             raise EnvError("TXFLOW_AGENT_PRIVATE_KEY must be an approved AGENT key, never the account's own key "
                            "(an account key can withdraw)")
         if self.venue == "lighter":
@@ -393,6 +406,15 @@ class DnApp:
                 raise EnvError(f"the Lighter account's L1 wallet ({l1[:6]}...{l1[-4:]}) is not dn.hedge_l1_address "
                                f"({want[:6]}...{want[-4:]}): an API key's secure withdrawals pay out to that wallet, "
                                "so it must be yours. Check LIGHTER_ACCOUNT_INDEX")
+
+    async def _dydx_exchange(self, creds, specs, mx):
+        """The dYdX v4 order adapter (lbot/dydx_exchange.py): taker IOCs for the pair's primary leg."""
+        from .dydx_exchange import DydxExchange
+        venue_max = min(mx.get(s, 1.0) for s in self.cfg["markets"])
+        return DydxExchange(env=self.denv, creds=creds, specs=specs, feed=self.tx_feed,
+                            cfg=dncfg.leg_cfg(self.cfg, TX, venue_max), mode=self.mode,
+                            live_ok=(self.mode == "live"),
+                            id_state=self.root / "state" / f"{self.channel}-dydx-clientid-{creds.address[-8:]}.json")
 
     async def _txflow_exchange(self, env, creds, specs, mx):
         """The TxFlow order adapter belongs to the market-maker build (lbot/txflow_exchange.py)."""

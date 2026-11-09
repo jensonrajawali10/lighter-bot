@@ -449,16 +449,76 @@ def check_venue_leverage(cfg: dict, leg: str, max_by_market: dict[str, float]) -
             raise EnvError(f"dn.leverage.{leg} {lev:g}x is above the venue's max {mx:g}x for {s}")
 
 
+def check_dydx_taker_only(cfg: dict) -> None:
+    """The dYdX adapter only sends short-term IOCs: refuse a dYdX primary whose entry or exit mode is not taker
+    (exits are reduce-only IOCs in every mode; a maker entry would need a resting order the adapter refuses)."""
+    if primary_venue(cfg) != "dydx":
+        return
+    if cfg["dn"]["entry"].get("mode") != "taker":
+        raise EnvError("a dYdX primary leg is taker-only: set dn.entry.mode: taker (the adapter refuses post-only/"
+                       "resting orders)")
+    if cfg["dn"].get("exit_mode", "taker") != "taker":
+        raise EnvError("a dYdX primary leg is taker-only: dn.exit_mode must be taker")
+
+
+# markets that exist on the TEST hedge exchanges (the Lighter testnets list five; only these are known offline)
+TESTNET_HEDGE_MARKETS = {"testnet": {"ETH", "BTC", "SOL"}, "rh_testnet": {"ETH", "BTC", "SOL"}}
+
+
+def check_lighter_mainnet_hedge(cfg: dict) -> None:
+    """A live Lighter-MAINNET hedge needs Jenson's own reading of Lighter's terms and the account recorded as the
+    XMR hedge's (one Lighter mainnet account can host only one lbot strategy)."""
+    if cfg["dn"]["hedge_env"] != "mainnet":
+        return
+    lt = cfg.get("lighter") or {}
+    if lt.get("eligibility_confirmed") is not True or not str(lt.get("eligibility_reference", "")).strip():
+        raise EnvError("a live Lighter-mainnet hedge needs `lighter.eligibility_confirmed: true` and "
+                       "`lighter.eligibility_reference` (Jenson's own reading of the Lighter mainnet terms)")
+    if lt.get("account_allocation") != "xmr-hedge":
+        raise EnvError("a live Lighter-mainnet hedge needs `lighter.account_allocation: xmr-hedge`: one Lighter "
+                       "mainnet account hosts only one lbot strategy, and Jenson records that this one is the XMR hedge's")
+
+
+def _check_dydx_pair_gate(cfg: dict, mode: str, live_flag: bool) -> None:
+    if mode == "paper":
+        return
+    check_dydx_taker_only(cfg)
+    pe, he = cfg["dn"]["primary_env"], cfg["dn"]["hedge_env"]
+    if mode == "testnet":
+        if live_flag:
+            raise EnvError("--live is for mode live only; a testnet run must not carry it")
+        if DYDX_ENVS[pe].real_money or hedge_real_money(he):
+            raise EnvError("testnet mode needs dydx_testnet and a test hedge exchange")
+        missing = sorted(set(cfg["markets"]) - TESTNET_HEDGE_MARKETS.get(he, set()))
+        if missing:
+            raise EnvError(f"{', '.join(missing)} does not exist on {he} (the hedge testnet), so a dYdX testnet PAIR run "
+                           "is refused: dYdX testnet is for the adapter selftest only "
+                           "(python -m lbot.dydx_selftest)")
+        return
+    if mode != "live":
+        raise EnvError(f"unknown mode {mode!r}")
+    if not DYDX_ENVS[pe].real_money:
+        raise EnvError("mode live needs the dydx (mainnet) env")
+    if cfg.get("live") is not True:
+        raise EnvError("live trading is OFF: set `live: true` in the config (key 1 of 2)")
+    if not live_flag:
+        raise EnvError("live trading is OFF: start with the --live flag (key 2 of 2)")
+    dy = cfg.get("dydx") or {}
+    if dy.get("eligibility_confirmed") is not True or not str(dy.get("eligibility_reference", "")).strip():
+        raise EnvError("dYdX live needs `dydx.eligibility_confirmed: true` and `dydx.eligibility_reference`, set "
+                       "by Jenson after reading dYdX's restricted-region clause")
+    if not hedge_real_money(he) or hedge_venue(cfg) != "lighter":
+        raise EnvError("a live dYdX pair must hedge on a real-money Lighter exchange (mainnet)")
+    if he != "mainnet":
+        raise EnvError("a live dYdX pair hedges on Lighter MAINNET (dn.hedge_env: mainnet)")
+    check_lighter_mainnet_hedge(cfg)
+
+
 def check_pair_gate(cfg: dict, mode: str, live_flag: bool) -> None:
-    """The core gate (TxFlow env, `live: true`, --live, TxFlow written-permission flag) plus the hedge env."""
+    """The core gate (TxFlow env, `live: true`, --live, TxFlow written-permission flag) plus the hedge env.
+    A dYdX primary has its own rules (_check_dydx_pair_gate); the Lighter-mainnet hedge rule applies to both."""
     if primary_venue(cfg) == "dydx":
-        if mode != "paper":
-            raise EnvError("the dYdX leg is paper only: there is no dYdX order adapter yet")
-        dy = cfg.get("dydx") or {}
-        if mode == "live" and (dy.get("eligibility_confirmed") is not True
-                               or not str(dy.get("eligibility_reference", "")).strip()):
-            raise EnvError("dYdX live needs `dydx.eligibility_confirmed: true` and `dydx.eligibility_reference`, set "
-                           "by Jenson after reading dYdX's restricted-region clause")
+        _check_dydx_pair_gate(cfg, mode, live_flag)
         return
     core.check_live_gate(_core_view(cfg), mode, live_flag)
     real = hedge_real_money(cfg["dn"]["hedge_env"])
@@ -477,6 +537,7 @@ def check_pair_gate(cfg: dict, mode: str, live_flag: bool) -> None:
             # also enforced by the core gate (TxFlow venue); repeated so this module never depends on it
             raise EnvError("TxFlow live trading needs TxFlow's WRITTEN bot permission (Terms 3.1(l)): set "
                            "txflow.bot_permission_confirmed: true and txflow.permission_reference")
+        check_lighter_mainnet_hedge(cfg)
 
 
 def channel(mode: str, cfg: dict | None = None) -> str:

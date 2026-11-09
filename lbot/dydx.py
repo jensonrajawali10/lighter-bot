@@ -1,7 +1,7 @@
 """dYdX v4: public market data (indexer REST + WebSocket) for the pair bot's PAPER mode.
 
-Nothing here signs or sends an order: there is no dYdX order adapter yet, so a dYdX leg can only run in paper (the
-gate refuses testnet/live; dn_config.check_pair_gate). Endpoints (all public, no account):
+Nothing in THIS module signs or sends an order: the order adapter is lbot/dydx_exchange.py (signing isolated in
+lbot/dydx_signer.py); this module is the public feed and the paper venue's data. Endpoints (all public, no account):
   REST  {indexer}/perpetualMarkets?ticker=X     specs, oracle price, IMF/MMF, nextFundingRate (fraction per HOUR)
         {indexer}/historicalFunding/X           settled hourly funding (fraction per hour, + = longs pay)
   WS    {ws}  channels v4_orderbook (snapshot: [{price,size}], deltas: [[price,size]], size 0 removes) and
@@ -43,12 +43,22 @@ class DydxEnv:
     maker_fee_bps: float = 1.0          # tier 1 (on chain `feetiers`: 100 / 500 ppm)
     taker_fee_bps: float = 5.0
     block_ms: int = 1000                # an order reaches the book in about one block
+    node_grpc: str = ""                 # validator gRPC endpoint host:port (TLS); orders are signed for it
+    chain_id: str = ""
+    fee_denom: str = ""                 # USDC denom the client's fee coin uses (an IBC denom)
+    chain_denom: str = ""               # the chain's own token (gas)
 
+
+USDC_IBC = "ibc/8E27BA2D5493AF5636760E354E46004562C46AB7EC0CC4C1CA14E9E20E2545B5"   # same on both chains
 
 DYDX_ENVS: dict[str, DydxEnv] = {
-    "dydx": DydxEnv("dydx", "https://indexer.dydx.trade/v4", "wss://indexer.dydx.trade/v4/ws", True),
+    "dydx": DydxEnv("dydx", "https://indexer.dydx.trade/v4", "wss://indexer.dydx.trade/v4/ws", True,
+                    node_grpc="oegs.dydx.trade:443", chain_id="dydx-mainnet-1", fee_denom=USDC_IBC,
+                    chain_denom="adydx"),
     "dydx_testnet": DydxEnv("dydx_testnet", "https://indexer.v4testnet.dydx.exchange/v4",
-                            "wss://indexer.v4testnet.dydx.exchange/v4/ws", False),
+                            "wss://indexer.v4testnet.dydx.exchange/v4/ws", False,
+                            node_grpc="oegs-testnet.dydx.exchange:443", chain_id="dydx-testnet-4",
+                            fee_denom=USDC_IBC, chain_denom="adv4tnt"),
 }
 
 
