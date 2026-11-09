@@ -629,6 +629,7 @@ class LighterExchange(Exchange):
                 lo.price = _f(o.get("price"), lo.price)
                 lo.size = _f(o.get("remaining_base_amount"), lo.size)
                 lo.alt = None
+                lo.status = "open"                       # listed as active: a send whose reply was lost did land
         for cid, lo in list(self.orders.items()):
             if cid not in on_ex and now - lo.modified > 15 and lo.status != "pending":
                 log.warning("order %s (%s) not on the exchange any more: dropping it locally", cid, lo.symbol)
