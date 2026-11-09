@@ -61,6 +61,11 @@ CLIENT_ID_BITS_LOW = 10
 CLIENT_ID_BITS_HIGH = 22
 
 
+def ref_ok(v) -> bool:
+    """A reference/permission note counts only when it is a non-blank STRING (None/False/0 from a blank YAML value must not)."""
+    return isinstance(v, str) and bool(v.strip())
+
+
 def _f(x, default=0.0):
     try:
         v = float(x)
@@ -203,7 +208,7 @@ class DydxExchange(Exchange):
             raise ValueError(f"mode testnet on real-money exchange {env.name}")
         if mode == "live":
             dy = cfg.get("dydx") or {}
-            if dy.get("eligibility_confirmed") is not True or not str(dy.get("eligibility_reference", "")).strip():
+            if dy.get("eligibility_confirmed") is not True or not ref_ok(dy.get("eligibility_reference")):
                 raise ValueError("dYdX live trading needs dydx.eligibility_confirmed + dydx.eligibility_reference")
         if creds.env != env.name:
             raise ValueError(f"credentials are for {creds.env!r}, not {env.name!r}")
@@ -233,7 +238,7 @@ class DydxExchange(Exchange):
         self._oracle: dict[str, float] = {}
         self._rest_at = 0.0                             # last good subaccount read
         self._orders_read_at = 0.0
-        self._seen_fills: set[str] = set()
+        self._seen_fills: dict[str, None] = {}      # insertion order: pruning drops the OLDEST ids
         self._last_fill_at: dict[str, float] = {}
         self._mismatch_since: dict[str, float] = {}
         self._mismatch_first: dict[str, float] = {}
@@ -248,6 +253,11 @@ class DydxExchange(Exchange):
         self.expiry_margin_s = 8.0                      # indexer lag allowance after GTB
         self.reconcile_s = float((cfg.get("limits") or {}).get("reconcile_s_dydx", 5.0))
         self.stale_s = max(20.0, 4 * self.reconcile_s)
+        dyc = cfg.get("dydx") if isinstance(cfg.get("dydx"), dict) else {}
+        self.max_indexer_lag_blocks = int(dyc.get("max_indexer_lag_blocks", 20))
+        self.expiry_margin_blocks = 2
+        self.indexer_lag_blocks: int | None = None
+        self._lag_at = 0.0
         self.rest_lim = SlidingWindow(90, window=10.0)  # indexer: 100 requests / 10 s / IP; we keep under
         self.send_lim = SlidingWindow(4, window=1.0)    # a few signed txs per second: far below chain per-block limits
         self.ids = ClientIds(clock, id_state)
@@ -391,8 +401,9 @@ class DydxExchange(Exchange):
 
     def healthy(self) -> bool:
         """False (orders pulled) when the account stream is down, the indexer read is stale, or the chain refused us."""
+        lag_ok = self.indexer_lag_blocks is None or self.indexer_lag_blocks <= self.max_indexer_lag_blocks
         return (self._ws_connected and self.clock() - self._rest_at < self.stale_s and self.fatal is None
-                and not self._stop)
+                and not self._stop and lag_ok)
 
     def unsettled(self, sym: str) -> bool:
         return bool(self._unsettled.get(sym)) or any(self._sent[c].unknown for c, o in self.orders.items()
@@ -464,6 +475,8 @@ class DydxExchange(Exchange):
         why = self._precheck(a)
         if why:
             return OpResult(False, why)
+        if not (math.isfinite(op.price) and op.price > 0 and math.isfinite(op.size) and op.size > 0):
+            return OpResult(False, "bad-price-or-size")
         q = pr.quantums(op.size)
         if q <= 0:
             return OpResult(False, "below-step")
@@ -499,6 +512,7 @@ class DydxExchange(Exchange):
                                pr.size_for_client(q), pr.price_for_client(st), op.reduce_only, rec.gtb, op.tif)
         rep.requests_used += 1
         kind, r = await self._broadcast(lambda n, s: self.signer.place(order, account_number=n, sequence=s))
+        was_unknown = kind == "unknown"
         if kind == "unknown":
             # a timeout or transport error: re-send the IDENTICAL OrderId + GTB (it cannot create a second order)
             try:
@@ -512,6 +526,11 @@ class DydxExchange(Exchange):
         if kind == "ok" or (kind == "rejected" and _duplicate(r)):
             rec.unknown = False
             return OpResult(True, "accepted")
+        if kind == "rejected" and (was_unknown or rec.unknown):
+            # the FIRST send's outcome is unknown, so the order may be live or already filled: whatever wording the
+            # chain used for refusing the identical re-send, never forget it. The indexer (orders/fills) or the chain
+            # height past GTB + margin settles it; the market stays unsettled meanwhile
+            kind = "unknown"
         if kind == "unknown":
             rec.unknown = True
             self._unsettled[op.symbol] = True
@@ -708,9 +727,10 @@ class DydxExchange(Exchange):
         sym = self._sym_of_market(r.get("market") or r.get("ticker"))
         if sym is None:
             return 0
-        self._seen_fills.add(fid)
+        self._seen_fills[fid] = None
         if len(self._seen_fills) > 20000:
-            self._seen_fills = set(sorted(self._seen_fills)[10000:])
+            for old in list(self._seen_fills)[:10000]:
+                del self._seen_fills[old]
         price, size = _f(r.get("price")), _f(r.get("size"))
         if price <= 0 or size <= 0:
             return 0
@@ -733,7 +753,7 @@ class DydxExchange(Exchange):
             d = await self._get("/fills", {"address": self.creds.address, "subaccountNumber": self.creds.subaccount,
                                            "market": ticker(s), "marketType": "PERPETUAL", "limit": 100})
             for r in (d or {}).get("fills") or []:
-                self._seen_fills.add(str(r.get("id")))
+                self._seen_fills[str(r.get("id"))] = None
 
     async def _read_orders(self) -> list[dict]:
         rows: list[dict] = []
@@ -783,6 +803,17 @@ class DydxExchange(Exchange):
     # ------------------------------------------------------------------ reconcile
     async def reconcile(self) -> None:
         """REST cross-check: equity and positions, order states, fills missed by the stream, expired orders."""
+        try:                                      # the indexer's own height against the node's: a lagging indexer is old truth
+            node_h = await self._refresh_height()
+            ih = int(float((await self._get("/height") or {}).get("height")))
+            self.indexer_lag_blocks, self._lag_at = max(0, node_h - ih), self.clock()
+            if self.indexer_lag_blocks > self.max_indexer_lag_blocks:
+                log.warning("dydx indexer is %d blocks behind the node: unhealthy until it catches up",
+                            self.indexer_lag_blocks)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:  # noqa: BLE001 - no height reading: keep the last known lag (None = never measured)
+            log.debug("dydx indexer height check failed: %r", e)
         st = await self._get(f"/addresses/{self.creds.address}/subaccountNumber/{self.creds.subaccount}")
         sub = (st or {}).get("subaccount")
         if sub:
@@ -805,7 +836,7 @@ class DydxExchange(Exchange):
         self._orders_read_at = t_read
         now = self.clock()
         for cid, rec in list(self._sent.items()):
-            if now >= rec.expire_at and t_read >= rec.expire_at:
+            if now >= rec.expire_at and t_read >= rec.expire_at and self._h >= rec.gtb + self.expiry_margin_blocks:
                 # GTB + margin passed and an indexer read AFTER that moment: gone (filled/cancelled/expired)
                 if cid in self.orders:
                     log.info("dydx order cid=%d expired (GTB %d), not on the indexer: dropped", cid, rec.gtb)

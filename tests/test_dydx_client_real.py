@@ -169,3 +169,57 @@ def test_a_transaction_signs_offline_with_a_throwaway_key_and_carries_the_authen
     assert len(tx.body.non_critical_extension_options) == 1
     assert b"\x0a\x01\x03" in tx.body.non_critical_extension_options[0].value      # selected_authenticators = [3]
     assert tx.auth_info.signer_infos[0].sequence == 11
+
+
+# ---- calls the independent audit could not confirm from the client's source: CI settles each one -------------------
+def test_confirm_nodeconfig_takes_a_grpc_aio_secure_channel_and_nodeclient_keeps_it_for_close():
+    import asyncio
+    import grpc
+    cfg = NodeConfig(chain_id="dydx-testnet-4", chaintoken_denom="adv4tnt", usdc_denom=DYDX_ENVS["dydx"].fee_denom,
+                     channel=grpc.aio.secure_channel("localhost:1", grpc.ssl_channel_credentials()))   # lazy: no connect
+
+    async def go():
+        node = await NodeClient.connect(cfg)
+        ch = getattr(getattr(node, "config", None), "channel", None)
+        assert ch is not None and hasattr(ch, "close"), "NodeClient does not keep config.channel: fix RealDydxSigner.close"
+        await ch.close()
+    asyncio.run(go())
+
+
+def test_confirm_enum_attribute_paths():
+    assert Order.Side.SIDE_BUY != Order.Side.SIDE_SELL
+    assert Order.TIME_IN_FORCE_IOC == Order.TimeInForce.TIME_IN_FORCE_IOC != Order.TIME_IN_FORCE_UNSPECIFIED
+    assert OrderType.LIMIT == "LIMIT"
+
+
+def test_confirm_keypair_from_hex():
+    kp = KeyPair.from_hex(os.urandom(32).hex())
+    assert len(kp.public_key_bytes) == 33 and len(kp.sign(b"x" * 32)) == 64
+
+
+def test_confirm_a_raw_withdraw_message_signs_offline_with_tx_options_and_the_fee_needs_no_simulation():
+    from dydx_v4_client.node.message import subaccount, withdraw
+    wallet = Wallet(KeyPair(PrivateKey(os.urandom(32))), 7, 11)
+    b = Builder(DYDX_ENVS["dydx_testnet"].chain_id, DYDX_ENVS["dydx_testnet"].fee_denom)
+    tx = b.build(wallet, withdraw(subaccount(OWNER, 0), OWNER, 0, 1),
+                 tx_options=TxOptions(authenticators=[3], sequence=11, account_number=7))
+    assert tx.body.messages[0].type_url.endswith("MsgWithdrawFromSubaccount")
+    assert tx.auth_info.fee.gas_limit > 0, "build() needs a simulated gas figure: RealDydxSigner must simulate first"
+    src = inspect.getsource(NodeClient.broadcast_message)
+    assert "tx_options" in src
+
+
+def test_confirm_the_anyof_place_cancel_authenticator_composes_and_validates():
+    import json
+    from dydx_v4_client.node import authenticators as A
+    pub = KeyPair(PrivateKey(os.urandom(32))).public_key_bytes
+    inner = A.Authenticator.compose(A.AuthenticatorType.AnyOf, [
+        A.Authenticator.message_filter("/dydxprotocol.clob.MsgPlaceOrder"),
+        A.Authenticator.message_filter("/dydxprotocol.clob.MsgCancelOrder")])
+    auth = A.Authenticator.compose(A.AuthenticatorType.AllOf, [A.Authenticator.signature_verification(pub), inner])
+    top = json.loads(bytes(auth.config))
+    assert len(top) == 2 and json.loads(bytes(bytes(top[1]["config"]))) and True
+    for name in ("validate_authenticator", "check_authenticator", "is_authenticator_alike"):
+        fn = getattr(A, name, None)
+        if fn is not None and len(inspect.signature(fn).parameters) == 1:
+            fn(auth)                                   # must not raise for the shape docs/dydx-adapter.md recommends

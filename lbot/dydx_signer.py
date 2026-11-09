@@ -186,7 +186,10 @@ class RealDydxSigner:
 
     async def withdraw_probe(self, *, account_number: int, sequence: int) -> TxResult:
         """Selftest only: ask the chain to withdraw 1 quantum (0.000001 USDC) from the owner's subaccount to the
-        owner's own address, signed by the trader key. A trade-only key must be REJECTED."""
+        owner's own address, signed by the trader key. A trade-only key must be REJECTED. Testnet only: refuses by
+        itself on a real-money env, whoever calls it."""
+        if self.env.real_money:
+            raise SignerError("mainnet: the withdraw probe is testnet only")
         from dydx_v4_client.node.message import subaccount, withdraw   # noqa: PLC0415
         try:
             # NodeClient.withdraw() takes no tx_options, so build the message and broadcast it with them

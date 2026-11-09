@@ -288,3 +288,13 @@ def test_cli_test_without_destination(monkeypatch, capsys):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setattr(alerts, "_load_env", lambda env: {})
     assert alerts._cli(["test"]) == 2
+
+
+def test_heartbeat_url_channel_placeholder_gives_each_bot_its_own_check(tmp_path, srv):
+    """Bots sharing a checkout share one .env: "{channel}" must give each its own dead-man check, or a live bot's
+    pings would hide a dead one."""
+    env = {"ALERT_LOG_DIR": str(tmp_path), "ALERT_HEARTBEAT_URL": srv.url + "/pk/{channel}?create=1"}
+    alerts.configure("lbot.dn", "dn-Live", "live", env=env)
+    alerts.heartbeat(True)
+    alerts.flush(5)
+    assert srv.reqs[0]["path"].startswith("/pk/dn-live")

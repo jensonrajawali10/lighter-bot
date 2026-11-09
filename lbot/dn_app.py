@@ -138,6 +138,8 @@ PHRASE = re.compile(r"^([a-z]+\s+){11,}[a-z]+$")
 def check_no_wallet_key(root: Path) -> None:
     """The bot must never sit next to a key that can move funds: refuse a .env with a wallet key or seed, by
     name, or by value (a raw 32-byte key or a 12+ word phrase under any name the bot does not use; audit 5, L4)."""
+    from .dydx_creds import check_raw_env_text
+    check_raw_env_text(root / ".env", TRADING_KEYS)       # bare/commented phrases and raw keys (never printed)
     vals = dotenv_values(root / ".env")
     names = [k for k, v in vals.items() if WALLET_KEY.search(k or "") or (
         k not in TRADING_KEYS and (RAW_KEY.match((v or "").strip())
