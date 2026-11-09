@@ -17,7 +17,11 @@ Two separate jobs, both optional, both configured only in `.env`:
 2. Name it after the bot channel (e.g. `dn-paper-xmr`). **Period: 2 minutes. Grace: 5 minutes.** (The bot pings every 60 s.)
 3. Under **Integrations** add your e-mail and/or the phone push you want the alarm on.
 4. Copy the check's **ping URL** (`https://hc-ping.com/<uuid>`). That whole URL is `ALERT_HEARTBEAT_URL`.
-   Use a different check (a different URL) for every bot that runs at the same time, or one bot's pings hide another's silence.
+   Every bot that runs at the same time needs its OWN check, or one bot's pings hide another's silence. Bots that share
+   one folder share one `.env`, so use healthchecks.io's slug URLs with the `{channel}` placeholder instead of a uuid:
+   in the project's Settings copy the **Ping key**, then set
+   `ALERT_HEARTBEAT_URL=https://hc-ping.com/<ping-key>/{channel}?create=1`. Each bot replaces `{channel}` with its own
+   channel (`live`, `dn-live`, ...) and `?create=1` makes the check on the first ping; then set its period and grace.
 5. How `/fail` shows: when the bot's loop runs but is unhealthy (halted, a venue down) it pings `<url>/fail`; the check turns
    **red immediately** and alarms, with the bot's note (e.g. "halted: daily loss") in the check's log. Silence turns it red after period + grace.
 

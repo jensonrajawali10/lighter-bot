@@ -94,7 +94,7 @@ seed phrase. Never reuse testnet keys on mainnet.
 | Market maker on TxFlow | `TXFLOW_ENV` (`txflow_testnet` or `txflow`), `TXFLOW_ACCOUNT_ADDRESS`, `TXFLOW_AGENT_PRIVATE_KEY` |
 | TxFlow + Lighter-RH pair | both blocks above (`LIGHTER_ENV=rh`) |
 | XMR pair | the Lighter block (`LIGHTER_ENV=mainnet`) + `DYDX_ENV` (`dydx_testnet` or `dydx`), `DYDX_ADDRESS`, `DYDX_SUBACCOUNT` (0), `DYDX_TRADER_PRIVATE_KEY`, `DYDX_AUTHENTICATOR_ID` |
-| Every bot | `ALERT_HEARTBEAT_URL` (one check per bot), `ALERT_TELEGRAM_BOT_TOKEN` + `ALERT_TELEGRAM_CHAT_ID` (or `ALERT_NTFY_URL`) |
+| Every bot | `ALERT_HEARTBEAT_URL` (one check per bot: `https://hc-ping.com/<ping-key>/{channel}?create=1` gives each bot its own), `ALERT_TELEGRAM_BOT_TOKEN` + `ALERT_TELEGRAM_CHAT_ID` (or `ALERT_NTFY_URL`) |
 
 ### 4c. The dYdX client (XMR pair only)
 

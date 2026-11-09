@@ -15,7 +15,8 @@ Rules every implementation keeps:
   destination is set, so a soak run can show the cadence and the alerts it would have sent.
 
 Destinations (all optional, set by Jenson in .env; see .env.example):
-    ALERT_HEARTBEAT_URL        dead-man switch ping URL (e.g. a healthchecks.io check); silence = alarm.
+    ALERT_HEARTBEAT_URL        dead-man switch ping URL (e.g. a healthchecks.io check); silence = alarm. "{channel}"
+                               in it becomes the bot's channel, so several bots on one .env get one check each
                                ok=True: GET url (POST the note if there is one); ok=False: <url>/fail
     ALERT_NTFY_URL             ntfy topic URL; POST text with Title / Priority / Tags headers
     ALERT_TELEGRAM_BOT_TOKEN   + ALERT_TELEGRAM_CHAT_ID: Telegram sendMessage
@@ -120,7 +121,10 @@ class _Cfg:
             return v.strip() if isinstance(v, str) and v.strip() else d
 
         self.bot, self.channel, self.mode = bot, channel, mode
-        self.heartbeat_url = g("ALERT_HEARTBEAT_URL")
+        # one dead-man check PER BOT: bots sharing a checkout share one .env, so "{channel}" in the URL becomes this
+        # bot's channel (healthchecks.io slug URLs: https://hc-ping.com/<ping-key>/{channel}?create=1). One shared URL
+        # would let a live bot's pings hide a dead one.
+        self.heartbeat_url = g("ALERT_HEARTBEAT_URL").replace("{channel}", _safe(channel).lower())
         self.ntfy_url = g("ALERT_NTFY_URL")
         self.tg_token = g("ALERT_TELEGRAM_BOT_TOKEN")
         self.tg_chat = g("ALERT_TELEGRAM_CHAT_ID")
