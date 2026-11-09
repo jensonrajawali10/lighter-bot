@@ -70,7 +70,9 @@ Two pieces, both configured only in `.env`:
 Check: `python -m lbot.alerts test` sends one test alert and one heartbeat and prints each destination's status.
 You must receive it on your phone before any live start. The ping URL and topic act as passwords: `.env` only.
 
-<!-- ALERT-DETAILS: levels, dedupe, journal; filled from the ops lane -->
+Step by step (healthchecks.io, Telegram, ntfy), what every alert means and what to do:
+[docs/ops-alerts.md](docs/ops-alerts.md). Every heartbeat and alert is also written to `logs/alerts-<channel>.jsonl`,
+so you can see what the bot would have sent even before the services exist.
 
 ## 4. Accounts and trading-only keys (you)
 
@@ -82,26 +84,105 @@ seed phrase. Never reuse testnet keys on mainnet.
 |---|---|---|---|
 | Lighter (mainnet or RH) | API key, index 4-254 (not 157 on RH) | Only to your own wallet address (secure withdrawal); cannot send elsewhere | [docs/testnet-setup.md](docs/testnet-setup.md) steps 1-4, then the same on the live app |
 | TxFlow | Agent key of a separate unfunded wallet, approved by your main wallet (`tools/txflow_setup.py`) | No | [docs/txflow-setup.md](docs/txflow-setup.md) |
-| dYdX v4 | A trader key restricted by an authenticator to place and cancel orders | No (withdraw and transfer are not allowed for that key) | [docs/dydx-adapter.md](docs/dydx-adapter.md) |
+| dYdX v4 | A trader key restricted by an authenticator to place and cancel orders (or dydx.trade > More > API Trading Keys) | No: withdraw and transfer are refused for that key (the testnet selftest proves it) | [docs/dydx-adapter.md](docs/dydx-adapter.md) |
 
-<!-- KEYS-DETAILS + 4c dYdX client install: filled from the dYdX lane -->
+`.env` lines, by bot (copy `.env.example`; names only, values are yours):
 
-## 5. Testnet first
+| Bot | `.env` |
+|---|---|
+| Market maker on Lighter | `LIGHTER_ENV` (`testnet`, `rh` or `mainnet`), `LIGHTER_ACCOUNT_INDEX`, `LIGHTER_API_KEY_INDEX`, `LIGHTER_API_PRIVATE_KEY` |
+| Market maker on TxFlow | `TXFLOW_ENV` (`txflow_testnet` or `txflow`), `TXFLOW_ACCOUNT_ADDRESS`, `TXFLOW_AGENT_PRIVATE_KEY` |
+| TxFlow + Lighter-RH pair | both blocks above (`LIGHTER_ENV=rh`) |
+| XMR pair | the Lighter block (`LIGHTER_ENV=mainnet`) + `DYDX_ENV` (`dydx_testnet` or `dydx`), `DYDX_ADDRESS`, `DYDX_SUBACCOUNT` (0), `DYDX_TRADER_PRIVATE_KEY`, `DYDX_AUTHENTICATOR_ID` |
+| Every bot | `ALERT_HEARTBEAT_URL` (one check per bot), `ALERT_TELEGRAM_BOT_TOKEN` + `ALERT_TELEGRAM_CHAT_ID` (or `ALERT_NTFY_URL`) |
 
-<!-- per-venue selftest commands and pass marks: filled after merge -->
+### 4c. The dYdX client (XMR pair only)
+
+The XMR pair's dYdX leg needs dYdX's Python client on the trading host. PyPI release 1.1.5.post1 of
+`dydx-v4-client` was malicious (advisory GHSA-4f84-67cv-qrv3), and PyPI 1.1.6 cannot be traced to dYdX's own source,
+so `requirements-dydx.txt` installs it from github.com/dydxprotocol/v4-clients at a pinned commit. Installing it is
+your decision: `pip install -r requirements.txt -r requirements-dydx.txt` in the host's venv. Paper mode never needs
+it, and Claude never installed it.
+
+## 5. Testnet first (fake money, your test keys)
+
+| Bot | Command | Pass mark |
+|---|---|---|
+| Market maker, Lighter | `python -m lbot selftest` (`env: testnet` or `rh_testnet`) | every required check PASS (post-only rests, modify, cancel, crossing post-only refused, cancel-all) |
+| Market maker, TxFlow | `python -m lbot --config config.txflow-testnet.yaml selftest` | all 6 checks PASS ([docs/txflow-setup.md](docs/txflow-setup.md)) |
+| TxFlow + Lighter-RH pair | `python -m lbot.dn selftest` | all PASS ([docs/delta-neutral-testnet.md](docs/delta-neutral-testnet.md)) |
+| XMR pair, dYdX leg | `python -m lbot.dydx_selftest` (refuses mainnet) | 8 steps PASS, including step 8: a withdrawal with the trader key is **refused** |
+| XMR pair, Lighter leg | no XMR market on Lighter testnet | mechanics come from the Lighter selftest above; the pair itself has only run in paper |
+
+Then 24 h on testnet for each bot you plan to run (the `*-testnet` shortcuts), with these drills: create `STOP`
+(orders cancelled, positions kept, the bot exits and stays down), delete it and restart; create `FLATTEN` (every
+position closed, `logs/flattened-<channel>.json` written, the bot exits and stays down); `ctl kill` / `resume` /
+`flatten`; a forced freeze (`python tools/drill.py freeze --match <channel> --seconds 90`: the bot logs a stall,
+re-syncs, alerts, carries on). Keep the logs.
 
 ## 6. Start small and arm the live gate
 
-<!-- per bot: config flags, sizes, ceilings, start command, first-hour checks -->
+Live needs ALL of these, per bot; the code refuses otherwise:
+
+| Key | Market maker (Lighter) | Market maker (TxFlow) | TxFlow + RH pair | XMR pair |
+|---|---|---|---|---|
+| `live: true` in the live config | yes | yes | yes | yes |
+| `--live` on the command line (the `*-live` shortcut or systemd unit passes it) | yes | yes | yes | yes |
+| `txflow.bot_permission_confirmed` + `txflow.permission_reference` | - | yes | yes | - |
+| `dydx.eligibility_confirmed` + `dydx.eligibility_reference` | - | - | - | yes |
+| `lighter.eligibility_confirmed` + `lighter.eligibility_reference` | yes | - | yes | yes |
+| `lighter.account_allocation` (which bot owns the account) | yes | - | yes | `xmr-hedge` |
+| Under the code's hard ceilings | position $500, gross $1,000, daily loss $50, leverage 3x, order $250 | same | per leg: collateral $1,000, notional $2,500; loss stop $50/day; leverage 10x | same as the pair |
+| Cost model at or above the calibrated floor | - | - | yes (`lbot.dn check`) | - |
+
+Suggested first sizes (smaller than any ceiling): market makers $500 with the example caps ($200 a market, $400
+gross, $150 orders, $15 daily stop, 2x); TxFlow + RH pair $250 a venue; XMR pair a mechanics week at about $300 a leg,
+then the planned $1,000 a leg ($767 collateral a venue) only if that week is clean.
+
+Order of operations: alerts tested (section 3) -> host up (section 2) -> keys in `.env` (section 4) -> testnet passes
+(section 5) -> live config written and reviewed line by line -> `python -m lbot check` / `python -m lbot.dn --config
+<cfg> check` shows no refusal for `live` -> start through the `*-live` shortcut (Windows, via Explorer) or
+`systemctl enable --now <unit>` (Linux) -> watch the first hour: `status` every 15 min, quotes or hedges as expected,
+`req` well under the limit, equity matching the venue's app.
+
+One bot per venue account, one machine per bot: the market maker and a pair bot refuse to share a mode on one
+machine, and nothing can stop two machines from fighting over one account except you.
 
 ## 7. Running it
 
-<!-- status commands, what each alert means, daily checks -->
+| Want | Market maker | Pair bots |
+|---|---|---|
+| One status line | `python -m lbot.ctl --to live status` | `python -m lbot.ctl --to dn-live status` |
+| Positions | `... pos` | `... pos` (both legs, net, naked $, liquidation distance) |
+| Risk / halts | `... risk` | `... risk` |
+| Pause, keep positions | `... kill`, later `... resume` | `... kill`, later `... resume` |
+| Money moved in or out | `flatten`, wait flat, move it, `rebase <USD>`, `resume` | `rebase -X` before sending, `rebase +X` once it arrived |
+
+Daily: read the alerts channel; `status` on each bot; compare equity with the venue's app; skim
+`logs/alerts-<channel>.jsonl` for warnings. Weekly: `python tools/soak_recon.py --run logs/<run folder>` for the P&L
+and cost reconciliation (it flags any gap between the bot's books and its fills), and compare realized costs with
+[docs/economics.md](docs/economics.md). Stop rules for the pilot are in [docs/golive-checklist.md](docs/golive-checklist.md).
 
 ## 8. Stop, flatten, roll back
 
-<!-- STOP vs FLATTEN, ctl commands, rollback to a tagged release, revoking keys, withdrawing -->
+| Situation | Do | Result |
+|---|---|---|
+| Something looks wrong, positions are fine | create a file named `STOP` in the bot folder | every order cancelled, positions kept, the bot exits and nothing restarts it while `STOP` exists |
+| Get out completely | create a file named `FLATTEN` | everything cancelled, every position closed (pairs: both legs together), `logs/flattened-<channel>.json` written, the bot exits; the supervisor restarts it until the flatten is confirmed, then stays down. With a venue down the pair keeps its hedge and alerts instead of leaving one leg naked |
+| Planned end | `python -m lbot.ctl --to live exit` | market maker: flattens first on live (`exit.flatten_on_exit`); pairs keep their hedged positions unless `dn.exit.flatten_on_exit: true` |
+| Roll back the code | `STOP`, then `git checkout <previous release tag>` (or the commit in the soak report), restart | the bot adopts the venue positions at start |
+| Revoke a key | Lighter: delete the API key in the app; TxFlow: "Revoke the bot agent" in `tools/txflow_setup.py`; dYdX: remove the authenticator / delete the API trading key | the bot can no longer trade |
+| Take the money out | in each venue's own app, by hand | the bots never withdraw |
 
 ## 9. Incidents
 
-<!-- heartbeat lost, naked leg, collateral, venue outage, ADL -->
+| Alert or sign | Likely cause | Do |
+|---|---|---|
+| Heartbeat check goes down | host asleep or down, bot hung or dead | log in to the host; `status`; if the bot is dead the supervisor restarts it (crash-loop alert if it cannot); positions stay open at the venue meanwhile: check them in the venue app |
+| `naked:<sym>` (pair) | one leg filled, the hedge did not | the bot hedges by itself; if it repeats, `FLATTEN` |
+| `collateral:<leg>:<sym>` | one leg's liquidation distance or free margin is low | move the amount the alert names to that venue (`rebase -X` / `+X` around the transfer), or `FLATTEN` |
+| `stall` | the process froze (sleep, RAM) | it re-synced by itself; repeated stalls mean the host is too small or asleep |
+| `venue-down:<leg>` over 5 min | venue outage | the pair keeps its hedge and will not trade the reachable leg alone; wait or `FLATTEN` once both venues are back |
+| `halt:...` (daily loss) | the day's loss limit was hit | the bot flattened and waits for 00:00 UTC or `resume`; read the log first |
+| Crash-loop alert from the supervisor | the bot keeps dying | `STOP`, read `logs/bot-<channel>.log`, fix or roll back |
+| A venue announces an ADL, a pause or a terms change | venue risk | `FLATTEN`, then decide |
