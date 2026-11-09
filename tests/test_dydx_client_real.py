@@ -1,0 +1,158 @@
+"""The adapter's encoding against the REAL dydx-v4-client 1.1.6. Skipped unless `dydx_v4_client` imports (it never does
+on the trading laptop's bot venv: CI installs requirements-dydx.txt in an ephemeral runner; never install 1.1.5.post1,
+advisory GHSA-4f84-67cv-qrv3). Everything here is OFFLINE: orders are built and a transaction is signed with a random
+throwaway key; nothing opens a network connection and nothing is broadcast."""
+import inspect
+import os
+import random
+
+import pytest
+
+pytest.importorskip("dydx_v4_client", reason="needs the real client (CI only): pip install -r requirements-dydx.txt")
+
+from dydx_fakes import OWNER, xmr_market                                    # noqa: E402
+from lbot.dydx import DYDX_ENVS                                             # noqa: E402
+from lbot.dydx_exchange import MarketParams                                 # noqa: E402
+from lbot.dydx_signer import RealDydxSigner, ShortTermCancel, ShortTermOrder  # noqa: E402
+
+from coincurve import PrivateKey                                            # noqa: E402
+from dydx_v4_client import MAX_CLIENT_ID, OrderFlags                        # noqa: E402
+from dydx_v4_client.indexer.rest.constants import OrderType                 # noqa: E402
+from dydx_v4_client.key_pair import KeyPair                                 # noqa: E402
+from dydx_v4_client.network import TESTNET, NodeConfig                      # noqa: E402
+from dydx_v4_client.node.builder import Builder, TxOptions                  # noqa: E402
+from dydx_v4_client.node.client import NodeClient                           # noqa: E402
+from dydx_v4_client.node.market import Market                               # noqa: E402
+from dydx_v4_client.wallet import Wallet                                    # noqa: E402
+from v4_proto.dydxprotocol.clob.order_pb2 import Order                      # noqa: E402
+
+DEST = {"mainnet": xmr_market(False), "testnet": xmr_market(True)}
+
+
+def test_the_package_is_the_pinned_good_release():
+    from importlib.metadata import version
+    assert version("dydx-v4-client") == "1.1.6", "pin dydx-v4-client==1.1.6 (1.1.5.post1 was malicious)"
+
+
+def test_client_names_and_signatures_the_signer_codes_against():
+    assert OrderFlags.SHORT_TERM == 0 and MAX_CLIENT_ID == 2 ** 32 - 1
+    assert hasattr(Order, "TIME_IN_FORCE_IOC") and hasattr(Order, "TIME_IN_FORCE_UNSPECIFIED")
+    assert hasattr(Order.Side, "SIDE_BUY") and hasattr(Order.Side, "SIDE_SELL")
+    assert [f for f in ("authenticators", "sequence", "account_number")
+            if f in inspect.signature(TxOptions).parameters] == ["authenticators", "sequence", "account_number"]
+    assert {"chain_id", "chaintoken_denom", "usdc_denom", "channel"} <= set(inspect.signature(NodeConfig).parameters)
+    for fn, names in ((NodeClient.place_order, ("wallet", "order", "tx_options")),
+                      (NodeClient.cancel_order, ("wallet", "order_id", "good_til_block", "tx_options")),
+                      (NodeClient.broadcast_message, ("wallet", "message", "tx_options")),
+                      (NodeClient.get_account, ("address",)), (NodeClient.latest_block_height, ())):
+        assert set(names) <= set(inspect.signature(fn).parameters), (fn, inspect.signature(fn))
+    assert callable(KeyPair.from_hex) and {"key", "account_number", "sequence"} <= set(inspect.signature(Wallet).parameters)
+    from dydx_v4_client.node.message import subaccount, withdraw
+    assert len(inspect.signature(withdraw).parameters) >= 4 and callable(subaccount)
+
+
+def test_env_constants_match_the_clients_own_testnet_config():
+    t = DYDX_ENVS["dydx_testnet"]
+    assert TESTNET.node.chain_id == t.chain_id == "dydx-testnet-4"
+    assert TESTNET.node.usdc_denom == t.fee_denom == DYDX_ENVS["dydx"].fee_denom
+    assert TESTNET.node.chaintoken_denom == t.chain_denom
+    assert TESTNET.rest_indexer.rstrip("/") == t.indexer.removesuffix("/v4")
+    assert TESTNET.websocket_indexer == t.ws
+
+
+def _bot_order(net, size, price, sell, reduce, cid=123456, gtb=2_000_015):
+    mp = MarketParams.from_indexer("XMR", DEST[net])
+    q, st = mp.quantums(size), mp.subticks(price, up=sell)
+    return mp, ShortTermOrder(mp.raw, OWNER, 0, cid, sell, q, st, mp.size_for_client(q), mp.price_for_client(st),
+                              reduce, gtb)
+
+
+class _Node:
+    """Stands in for NodeClient: records what the signer hands to place_order/cancel_order (no network)."""
+
+    def __init__(self):
+        self.calls = []
+
+    async def place_order(self, wallet, order, tx_options=None):
+        self.calls.append(("place", order, tx_options))
+        return type("R", (), {"tx_response": type("T", (), {"code": 0, "raw_log": "", "txhash": "AB"})()})()
+
+    async def cancel_order(self, wallet, order_id, good_til_block=None, good_til_block_time=None, tx_options=None):
+        self.calls.append(("cancel", (order_id, good_til_block), tx_options))
+        return type("R", (), {"tx_response": type("T", (), {"code": 0, "raw_log": "", "txhash": "AB"})()})()
+
+
+def _signer(net):
+    env = DYDX_ENVS["dydx_testnet" if net == "testnet" else "dydx"]
+    s = RealDydxSigner(env, OWNER, 0, "ab" * 32, 3)
+    s.node, s.wallet = _Node(), Wallet(KeyPair(PrivateKey(os.urandom(32))), 7, 11)
+    return s
+
+
+@pytest.mark.parametrize("net", ["mainnet", "testnet"])
+@pytest.mark.parametrize("sell,reduce", [(True, False), (False, False), (True, True)])
+async def test_the_signers_order_equals_the_adapters_encoding(net, sell, reduce):
+    mp, o = _bot_order(net, 1.5, 600.25, sell, reduce)
+    s = _signer(net)
+    r = await s.place(o, account_number=7, sequence=11)
+    assert r.ok
+    kind, order, opts = s.node.calls[0]
+    assert order.quantums == o.quantums == 150_000_000
+    assert order.subticks == o.subticks
+    assert order.time_in_force == Order.TIME_IN_FORCE_IOC
+    assert order.side == (Order.Side.SIDE_SELL if sell else Order.Side.SIDE_BUY)
+    assert order.reduce_only is reduce and order.good_til_block == o.good_til_block
+    oid = order.order_id
+    assert (oid.subaccount_id.owner, oid.subaccount_id.number, oid.client_id, oid.order_flags, oid.clob_pair_id) == (
+        OWNER, 0, 123456, 0, mp.clob_pair_id)
+    assert (opts.authenticators, opts.sequence, opts.account_number) == ([3], 11, 7)
+    # the client's own float math, given the RAW size/price, lands on the same integers when they are step-aligned
+    ref = Market(DEST[net]).order(Market(DEST[net]).order_id(OWNER, 0, 123456, OrderFlags.SHORT_TERM),
+                                  OrderType.LIMIT, order.side, size=1.5, price=600.25,
+                                  time_in_force=Order.TIME_IN_FORCE_IOC, reduce_only=reduce,
+                                  good_til_block=o.good_til_block)
+    assert ref.quantums == order.quantums and ref.time_in_force == order.time_in_force
+    if net == "mainnet":
+        assert ref.subticks == order.subticks                          # 600.25 is on the 0.01 tick; testnet tick is 0.1
+
+
+async def test_float_trap_sizes_and_many_random_prices_survive_the_clients_float_math():
+    rnd = random.Random(7)
+    for net in ("mainnet", "testnet"):
+        s = _signer(net)
+        mp = MarketParams.from_indexer("XMR", DEST[net])
+        cases = [(0.29, 300.25), (0.57, 599.99), (1.15, 0.01)] + [
+            (rnd.randrange(1, 4000) / 100, rnd.randrange(1, 90000) / 100) for _ in range(400)]
+        for size, price in cases:
+            for sell in (False, True):
+                q, st = mp.quantums(size), mp.subticks(price, up=sell)
+                o = ShortTermOrder(mp.raw, OWNER, 0, 1, sell, q, st, mp.size_for_client(q),
+                                   mp.price_for_client(st), False, 100)
+                await s.place(o, account_number=7, sequence=11)
+                got = s.node.calls[-1][1]
+                assert (got.quantums, got.subticks) == (q, st), (net, size, price, sell)
+
+
+async def test_cancel_uses_the_same_order_id_fields():
+    mp = MarketParams.from_indexer("XMR", DEST["testnet"])
+    s = _signer("testnet")
+    await s.cancel(ShortTermCancel(mp.raw, OWNER, 0, 777, 2_000_020), account_number=7, sequence=12)
+    _, (oid, gtb), opts = s.node.calls[0]
+    assert (oid.subaccount_id.owner, oid.client_id, oid.order_flags, oid.clob_pair_id) == (OWNER, 777, 0, 64)
+    assert gtb == 2_000_020 and opts.sequence == 12
+
+
+def test_a_transaction_signs_offline_with_a_throwaway_key_and_carries_the_authenticator():
+    from dydx_v4_client.node.message import place_order
+    mp, o = _bot_order("testnet", 1.5, 600.2, True, False)
+    mk = Market(mp.raw)
+    order = mk.order(mk.order_id(OWNER, 0, o.client_id, OrderFlags.SHORT_TERM), OrderType.LIMIT, Order.Side.SIDE_SELL,
+                     size=o.size_f, price=o.price_f, time_in_force=Order.TIME_IN_FORCE_IOC, reduce_only=False,
+                     good_til_block=o.good_til_block)
+    wallet = Wallet(KeyPair(PrivateKey(os.urandom(32))), 7, 11)
+    b = Builder(DYDX_ENVS["dydx_testnet"].chain_id, DYDX_ENVS["dydx_testnet"].fee_denom)
+    tx = b.build(wallet, place_order(order), tx_options=TxOptions(authenticators=[3], sequence=11, account_number=7))
+    assert len(tx.signatures) == 1 and len(tx.signatures[0]) == 64
+    assert len(tx.body.non_critical_extension_options) == 1
+    assert b"\x0a\x01\x03" in tx.body.non_critical_extension_options[0].value      # selected_authenticators = [3]
+    assert tx.auth_info.signer_infos[0].sequence == 11

@@ -547,3 +547,19 @@ def test_the_production_adapter_has_no_withdraw_or_transfer_call():
     for name in ("dydx_exchange.py", "dydx_creds.py"):
         for i, line in enumerate((ROOT / "lbot" / name).read_text(encoding="utf-8").splitlines(), 1):
             assert not call.search(line), (name, i, line)
+
+
+async def test_dn_app_builds_the_dydx_adapter_and_checks_the_trader_key(tmp_path):
+    from lbot.dn_app import DnApp
+    cfg = dydx_cfg(tmp_path, primary="dydx_testnet", hedge="testnet")
+    app = DnApp(cfg, "testnet", False)
+    app.denv, app.tx_feed = DYDX_ENVS["dydx_testnet"], FakeFeed()
+    ex = await app._dydx_exchange(creds(), {"XMR": XmrSpec()}, {"XMR": 5.0})
+    assert isinstance(ex, DydxExchange) and ex.mode == "testnet" and ex.env.name == "dydx_testnet"
+    assert ex.ids.state.name.startswith("dn-testnet-dydx-clientid-")
+    ex.agent_address = TRADER
+    app.venue = "paper"
+    await app._check_keys(ex, None, None, None)
+    ex.agent_address = None
+    with pytest.raises(EnvError, match="no trader address"):
+        await app._check_keys(ex, None, None, None)
