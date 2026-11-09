@@ -52,6 +52,39 @@ class DydxCreds:
     __str__ = __repr__
 
 
+_WORDS: set | None = None
+
+
+def _bip39_words() -> set:
+    """The BIP39 English list that ships offline inside the installed eth_account package (no network). If it cannot be
+    loaded the scan falls back to the strict shape check (any 12+ lowercase word run), which can only over-refuse."""
+    global _WORDS
+    if _WORDS is None:
+        try:
+            import importlib.resources as r
+            _WORDS = set((r.files("eth_account.hdaccount") / "wordlist" / "english.txt").read_text(
+                encoding="utf-8").split())
+            if len(_WORDS) != 2048:
+                _WORDS = set()
+        except Exception:  # noqa: BLE001
+            _WORDS = set()
+    return _WORDS
+
+
+def _has_phrase(text: str) -> bool:
+    """A run of 12+ consecutive BIP39 words (a plain English comment has non-BIP39 words in it, 'the' among them)."""
+    toks = re.findall(r"[a-z]+", text.lower())
+    words = _bip39_words()
+    if not words:
+        return bool(_PHRASE.match(" ".join(toks)))
+    run = 0
+    for t in toks:
+        run = run + 1 if t in words else 0
+        if run >= 12:
+            return True
+    return False
+
+
 _RAW_HEX = re.compile(r"(?<![0-9a-fA-F])(0x)?[0-9a-fA-F]{64}(?![0-9a-fA-F])")
 
 
@@ -67,8 +100,7 @@ def raw_secret_lines(text: str, exempt_keys: frozenset | set = frozenset()) -> l
         if raw and not raw.startswith("#") and "=" in body and name.strip() in exempt_keys:
             continue
         cand = [body, val.strip().strip("'\"")]
-        if any(_RAW_HEX.search(c) for c in cand) or any(
-                _PHRASE.match(re.sub(r"[,;\s]+", " ", c).strip().lower()) for c in cand if c):
+        if any(_RAW_HEX.search(c) for c in cand) or any(_has_phrase(c) for c in cand if c):
             bad.append(n)
     return bad
 
