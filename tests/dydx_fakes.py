@@ -40,6 +40,8 @@ class World:
     # ---------------- indexer
     async def get(self, path, params=None):
         params = params or {}
+        if path == "/height":
+            return {"height": str(self.height), "time": "2026-11-09T10:00:00Z"}
         if path == "/perpetualMarkets":
             return {"markets": {"XMR-USD": self.market}}
         if path.startswith("/addresses/"):

@@ -25,7 +25,7 @@ from .envs import EnvError
 ENV_NAMES = ("DYDX_ENV", "DYDX_ADDRESS", "DYDX_SUBACCOUNT", "DYDX_TRADER_PRIVATE_KEY", "DYDX_AUTHENTICATOR_ID")
 TRADER_KEY_NAME = "DYDX_TRADER_PRIVATE_KEY"
 # names that mean a key able to move funds, the trader key's own name exempt
-_OWNER_KEY = re.compile(r"MNEMONIC|SEED|PASSPHRASE|^DYDX_(PRIVATE_?KEY|PK|OWNER\w*|WALLET\w*|MASTER\w*|SECRET\w*)$"
+_OWNER_KEY = re.compile(r"MNEMONIC|SEED|PASSPHRASE|^DYDX_(PRIVATE_?KEY|PK|SECRET\w*|(OWNER|WALLET|MASTER)_?(PRIVATE_?KEY|PK|KEY|SECRET\w*))$"
                         r"|^(OWNER|WALLET|MASTER)_?(PRIVATE_?KEY|PK|KEY)$", re.I)
 _PHRASE = re.compile(r"^([a-z]{3,10}\s+){11}[a-z]{3,10}(\s+[a-z]{3,10}){0,12}$")
 _ADDR = re.compile(r"^dydx1[02-9ac-hj-np-z]{38}$")
@@ -52,6 +52,39 @@ class DydxCreds:
     __str__ = __repr__
 
 
+_RAW_HEX = re.compile(r"(?<![0-9a-fA-F])(0x)?[0-9a-fA-F]{64}(?![0-9a-fA-F])")
+
+
+def raw_secret_lines(text: str, exempt_keys: frozenset | set = frozenset()) -> list[int]:
+    """1-based numbers of lines of the RAW file that hold a 12+ word phrase or a raw 64-hex key, comments and
+    bare (no '=') lines included: dotenv parses those as {text: None}, so a value-only check never sees them. A live
+    `NAME=value` line whose NAME is in exempt_keys (the bot's own trading keys) is skipped. Never returns the match."""
+    bad = []
+    for n, line in enumerate(text.splitlines(), 1):
+        raw = line.strip()
+        body = re.sub(r"^(#+\s*)?(export\s+)?", "", raw).strip()
+        name, _, val = body.partition("=")
+        if raw and not raw.startswith("#") and "=" in body and name.strip() in exempt_keys:
+            continue
+        cand = [body, val.strip().strip("'\"")]
+        if any(_RAW_HEX.search(c) for c in cand) or any(
+                _PHRASE.match(re.sub(r"[,;\s]+", " ", c).strip().lower()) for c in cand if c):
+            bad.append(n)
+    return bad
+
+
+def check_raw_env_text(path: Path, exempt_keys=frozenset()) -> None:
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return
+    lines = raw_secret_lines(text, exempt_keys)
+    if lines:
+        raise EnvError(f".env lines {', '.join(map(str, lines[:10]))} hold a seed phrase or a raw private key "
+                       "(comments and bare lines count): the bot takes trading keys only, a TRADE-ONLY key, never a "
+                       "wallet key or seed. Remove them from this machine's bot folder")
+
+
 def check_no_owner_key(values: dict[str, str | None], where: str = ".env") -> None:
     """Refuse a mnemonic, a seed phrase (by name or as a 12+ word value) or an owner private key."""
     bad = []
@@ -75,6 +108,8 @@ def load_dydx_creds(root: Path | None = None, environ: dict | None = None) -> Dy
     """From <root>/.env (and the process environment for the same names). Registers the trader key with the log filter."""
     vals = dict(dotenv_values(Path(root) / ".env")) if root is not None else {}
     env_vars = dict(os.environ if environ is None else environ)
+    if root is not None:
+        check_raw_env_text(Path(root) / ".env", {TRADER_KEY_NAME})
     check_no_owner_key(vals, ".env")
     check_no_owner_key({k: v for k, v in env_vars.items() if k.upper().startswith(("DYDX", "MNEMONIC", "SEED"))},
                        "the environment")

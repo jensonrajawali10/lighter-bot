@@ -183,6 +183,9 @@ async def run_selftest(root: Path, market: str = "XMR", *, creds=None, signer=No
             row("8 trade-only", None, f"sequence mismatch ({e}): rerun")
         except SignerError as e:
             row("8 trade-only", True, f"withdraw refused ({scrub(str(e))[:100]})")
+        row("9 sequence", True, f"info: seq mismatches {ex.seq_mismatches} over this run (chain sequence now {ex._seq}). "
+            "0 with several accepted sends = short-term orders consume the sequence; >= 1 = they do NOT (the adapter "
+            "refreshes from the chain, harmless but note it)")
     finally:
         if ex is not None:
             try:
