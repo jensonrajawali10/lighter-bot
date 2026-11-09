@@ -306,6 +306,7 @@ class DydxExchange(Exchange):
             raise EnvError("the dYdX subaccount does not exist yet: deposit USDC into it first")
         self._ingest_subaccount(st["subaccount"], first=True)
         await self._mark_history_seen()
+        await self._check_lag()
         await self._clear_orphans()
         self._started = True
         log.info("dydx account %s...%s/%d on %s ok (trader %s...), equity %s, sequence %d", self.creds.address[:9],
@@ -401,7 +402,8 @@ class DydxExchange(Exchange):
 
     def healthy(self) -> bool:
         """False (orders pulled) when the account stream is down, the indexer read is stale, or the chain refused us."""
-        lag_ok = self.indexer_lag_blocks is None or self.indexer_lag_blocks <= self.max_indexer_lag_blocks
+        lag_ok = (self.indexer_lag_blocks is not None and self.clock() - self._lag_at < self.stale_s
+                  and self.indexer_lag_blocks <= self.max_indexer_lag_blocks)      # never measured / stale = unhealthy
         return (self._ws_connected and self.clock() - self._rest_at < self.stale_s and self.fatal is None
                 and not self._stop and lag_ok)
 
@@ -482,6 +484,7 @@ class DydxExchange(Exchange):
             return OpResult(False, "below-step")
         st = pr.subticks(op.price, up=op.is_ask)
         rec = self._sent.get(op.cid)
+        existing = rec is not None
         if rec is not None:                                    # the same cid again: identical order, identical id
             if (rec.sym, rec.is_sell, rec.quantums, rec.subticks, rec.reduce_only) != (
                     op.symbol, op.is_ask, q, st, op.reduce_only):
@@ -538,7 +541,10 @@ class DydxExchange(Exchange):
             log.warning("dydx place cid=%d outcome unknown: the indexer settles it (expire_at in %.0f s)", op.cid,
                         rec.expire_at - self.clock())
             return OpResult(True, "unknown-outcome")
-        self._forget(op.cid)
+        if not existing:
+            self._forget(op.cid)        # a first send the chain refused outright: nothing is live
+        # an EXISTING cid keeps its record (client id, GTB) on ANY rejection until its expiry is confirmed: the order
+        # may be live or filled, and a later submit of that cid must reuse the same id, never mint a new one
         self.errors += 1
         if "not authorized" in str(r).lower() or "authenticator" in str(r).lower():
             self.fatal = f"dYdX refused the trader key: {str(r)[:100]}"
@@ -801,19 +807,24 @@ class DydxExchange(Exchange):
             await self.submit(ops)
 
     # ------------------------------------------------------------------ reconcile
-    async def reconcile(self) -> None:
-        """REST cross-check: equity and positions, order states, fills missed by the stream, expired orders."""
-        try:                                      # the indexer's own height against the node's: a lagging indexer is old truth
+    async def _check_lag(self) -> None:
+        """The indexer's own height against the node's: a lagging indexer is old truth. FAILS CLOSED: a reading that
+        cannot be made leaves the last one to age out (healthy() needs a lag reading younger than stale_s)."""
+        try:
             node_h = await self._refresh_height()
-            ih = int(float((await self._get("/height") or {}).get("height")))
+            ih = int(float(((await self._get("/height")) or {}).get("height")))
             self.indexer_lag_blocks, self._lag_at = max(0, node_h - ih), self.clock()
             if self.indexer_lag_blocks > self.max_indexer_lag_blocks:
                 log.warning("dydx indexer is %d blocks behind the node: unhealthy until it catches up",
                             self.indexer_lag_blocks)
         except asyncio.CancelledError:
             raise
-        except Exception as e:  # noqa: BLE001 - no height reading: keep the last known lag (None = never measured)
-            log.debug("dydx indexer height check failed: %r", e)
+        except Exception as e:  # noqa: BLE001
+            log.warning("dydx indexer height check failed (%r): unhealthy once the last reading is stale", e)
+
+    async def reconcile(self) -> None:
+        """REST cross-check: equity and positions, order states, fills missed by the stream, expired orders."""
+        await self._check_lag()
         st = await self._get(f"/addresses/{self.creds.address}/subaccountNumber/{self.creds.subaccount}")
         sub = (st or {}).get("subaccount")
         if sub:
