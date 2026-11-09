@@ -1,0 +1,796 @@
+{
+ "asof": "2026-11-09 18:00",
+ "until": null,
+ "data_miss_dydx_hours": 4,
+ "validation": {
+  "n_tool": 9,
+  "n_replay": 9,
+  "same_entry": 9,
+  "same_exit_within_1h": 9,
+  "tool_fund": 776.8,
+  "replay_fund": 776.8,
+  "tool_net": 708.7,
+  "tool_costs": 64.1,
+  "thresholds": {
+   "entry_pct_h": 0.00314,
+   "exit_pct_h": 0.002
+  }
+ },
+ "walkforward": {
+  "n_trades": 14,
+  "months": 10.63,
+  "oos_start": "2025-12-07 22:00",
+  "oos_end": "2026-10-27 12:00",
+  "total_net": 365.0,
+  "per_month": 34.33,
+  "trade_bootstrap_ci": [
+   11.7,
+   58.3
+  ],
+  "n_windows": 11,
+  "window_pnl": [
+   86.1,
+   -8.1,
+   18.8,
+   60.7,
+   -5.5,
+   0.0,
+   55.0,
+   35.6,
+   32.7,
+   38.2,
+   51.5
+  ],
+  "window_mean": 33.18,
+  "window_t_ci": [
+   13.1,
+   53.2
+  ],
+  "window_bootstrap_ci": [
+   16.6,
+   50.3
+  ],
+  "positive_windows": 8,
+  "window_min": -8.1,
+  "window_median": 35.6,
+  "window_max": 86.1,
+  "top3": [
+   83.0,
+   81.5,
+   63.8
+  ],
+  "top3_share": 0.626,
+  "per_month_ex_top3": 12.85,
+  "ex_top3_trade_bootstrap_ci": [
+   -0.3,
+   28.4
+  ],
+  "fund_total": 460.9,
+  "model_costs_total": 95.0,
+  "model_cost_per_roundtrip": 6.78,
+  "liq": 0
+ },
+ "roundtrip_cost_per_1000": {
+  "paper": 6.16,
+  "touch": 4.72,
+  "backtest_model": 6.78
+ },
+ "touch_costs": {
+  "entry": {
+   "mean_bps": 18.54,
+   "median_bps": 8.9,
+   "ci95_bps": [
+    16.37,
+    21.18
+   ],
+   "n_sec": 32101,
+   "n_dec": 536
+  },
+  "exit": {
+   "mean_bps": 18.67,
+   "median_bps": 9.02,
+   "ci95_bps": [
+    16.35,
+    21.18
+   ],
+   "n_sec": 32101,
+   "n_dec": 536
+  }
+ },
+ "paper_entry_per_1000_runs3to6": 2.7,
+ "rule_full_history": {
+  "start": "2025-10-20 14:00",
+  "months": 12.66,
+  "n_trades": 9,
+  "round_trips_per_month": 0.632,
+  "mean_hold_h": 721.0,
+  "gross_fund_per_month": 48.48,
+  "net_per_month_paper_cost": 44.59
+ },
+ "forward": {
+  "start": "2026-10-27 15:00",
+  "end": "2026-11-09 18:00",
+  "hours": 316,
+  "days": 13.17
+ },
+ "forward_rule": {
+  "trades": [
+   {
+    "in_": "2026-10-27 15:00",
+    "out": "2026-11-09 18:00",
+    "hours": 315,
+    "fund": 24.04,
+    "open_at_end": true
+   }
+  ],
+  "in_market_hours": 315,
+  "gross_total": 24.04
+ },
+ "forward_hold": {
+  "trades": [
+   {
+    "in_": "2026-10-27 15:00",
+    "out": "2026-11-09 18:00",
+    "hours": 315,
+    "fund": 24.04,
+    "open_at_end": true
+   }
+  ],
+  "in_market_hours": 315,
+  "gross_total": 24.04
+ },
+ "forward_daily": {
+  "n_days": 12,
+  "mean": 1.889,
+  "sd": 0.823,
+  "t_ci": [
+   1.37,
+   2.41
+  ],
+  "days": {
+   "2026-10-28": 2.35,
+   "2026-10-29": 2.96,
+   "2026-10-30": 1.77,
+   "2026-10-31": 2.19,
+   "2026-11-01": 2.46,
+   "2026-11-02": 1.4,
+   "2026-11-03": 2.02,
+   "2026-11-04": -0.02,
+   "2026-11-05": 0.77,
+   "2026-11-06": 2.1,
+   "2026-11-07": 2.55,
+   "2026-11-08": 2.12
+  },
+  "share_negative_hours": 0.256
+ },
+ "forward_bootstrap": {
+  "runs": [
+   {
+    "block": 12,
+    "B": 2000,
+    "seed": 1,
+    "lo_day": 1.345,
+    "hi_day": 2.307
+   },
+   {
+    "block": 12,
+    "B": 2000,
+    "seed": 2,
+    "lo_day": 1.355,
+    "hi_day": 2.29
+   },
+   {
+    "block": 12,
+    "B": 2000,
+    "seed": 3,
+    "lo_day": 1.347,
+    "hi_day": 2.285
+   },
+   {
+    "block": 12,
+    "B": 2000,
+    "seed": 4,
+    "lo_day": 1.354,
+    "hi_day": 2.292
+   },
+   {
+    "block": 12,
+    "B": 5000,
+    "seed": 1,
+    "lo_day": 1.342,
+    "hi_day": 2.316
+   },
+   {
+    "block": 12,
+    "B": 5000,
+    "seed": 2,
+    "lo_day": 1.351,
+    "hi_day": 2.291
+   },
+   {
+    "block": 12,
+    "B": 5000,
+    "seed": 3,
+    "lo_day": 1.337,
+    "hi_day": 2.298
+   },
+   {
+    "block": 12,
+    "B": 5000,
+    "seed": 4,
+    "lo_day": 1.347,
+    "hi_day": 2.297
+   },
+   {
+    "block": 24,
+    "B": 2000,
+    "seed": 1,
+    "lo_day": 1.311,
+    "hi_day": 2.314
+   },
+   {
+    "block": 24,
+    "B": 2000,
+    "seed": 2,
+    "lo_day": 1.297,
+    "hi_day": 2.31
+   },
+   {
+    "block": 24,
+    "B": 2000,
+    "seed": 3,
+    "lo_day": 1.322,
+    "hi_day": 2.297
+   },
+   {
+    "block": 24,
+    "B": 2000,
+    "seed": 4,
+    "lo_day": 1.297,
+    "hi_day": 2.317
+   },
+   {
+    "block": 24,
+    "B": 5000,
+    "seed": 1,
+    "lo_day": 1.303,
+    "hi_day": 2.321
+   },
+   {
+    "block": 24,
+    "B": 5000,
+    "seed": 2,
+    "lo_day": 1.304,
+    "hi_day": 2.324
+   },
+   {
+    "block": 24,
+    "B": 5000,
+    "seed": 3,
+    "lo_day": 1.301,
+    "hi_day": 2.309
+   },
+   {
+    "block": 24,
+    "B": 5000,
+    "seed": 4,
+    "lo_day": 1.309,
+    "hi_day": 2.318
+   }
+  ],
+  "conservative_lo_day": 1.297,
+  "conservative_hi_day": 2.324,
+  "mean_day": 1.826
+ },
+ "forward_last7": {
+  "mean_day": 1.438,
+  "ci_day": [
+   0.6,
+   2.25
+  ],
+  "daily": [
+   1.99,
+   0.39,
+   -0.13,
+   2.85,
+   1.81,
+   2.98,
+   0.17
+  ],
+  "n_hours": 168
+ },
+ "forward_last3": {
+  "mean_day": 1.655
+ },
+ "ema_end": {
+  "ema84_apr": 55.8,
+  "exit_level_apr": 18.4,
+  "entry_level_apr": 28.0,
+  "hours_below_exit_level": 0,
+  "shortfall_pct_h": 0.0
+ },
+ "premium_apr": {
+  "last1d": 6.4,
+  "last3d": 59.1,
+  "last7d": 51.0,
+  "last14d": 68.1
+ },
+ "forward_month": {
+  "in_market_fraction_rule": 0.997,
+  "gross_per_month": 55.56,
+  "gross_ci": [
+   39.5,
+   70.7
+  ],
+  "rt_cost_per_month_at_freq": {
+   "0.70/mo": 4.31,
+   "0.63/mo": 3.89,
+   "1.30/mo": 8.01
+  },
+  "net_per_month": {
+   "0.70/mo": 51.25,
+   "0.63/mo": 51.67,
+   "1.30/mo": 47.56
+  },
+  "net_ci": {
+   "0.70/mo": [
+    35.2,
+    66.4
+   ],
+   "0.63/mo": [
+    35.6,
+    66.8
+   ],
+   "1.30/mo": [
+    31.5,
+    62.7
+   ]
+  }
+ },
+ "paper": {
+  "days": {
+   "2026-10-27": {
+    "hours": 2,
+    "p_dydx": 0.27195899999999995,
+    "s_dydx": 0.27192660348,
+    "p_lig": -0.023823999999999998,
+    "s_lig": -0.02378039328,
+    "n_d": 2,
+    "n_l": 2
+   },
+   "2026-10-28": {
+    "hours": 24,
+    "p_dydx": 3.5466420000000003,
+    "s_dydx": 3.5336564480699995,
+    "p_lig": -1.196002,
+    "s_lig": -1.1910174023999998,
+    "n_d": 24,
+    "n_l": 24
+   },
+   "2026-10-29": {
+    "hours": 23,
+    "p_dydx": 3.1745309999999995,
+    "s_dydx": 3.1621004622899993,
+    "p_lig": -0.454756,
+    "s_lig": -0.4528713756,
+    "n_d": 23,
+    "n_l": 23
+   },
+   "2026-10-30": {
+    "hours": 19,
+    "p_dydx": 2.4978869999999995,
+    "s_dydx": 2.4910227753599994,
+    "p_lig": -1.4890240000000001,
+    "s_lig": -1.50081605688,
+    "n_d": 19,
+    "n_l": 19
+   },
+   "2026-10-31": {
+    "hours": 24,
+    "p_dydx": 2.9337940000000002,
+    "s_dydx": 2.9321970043799994,
+    "p_lig": -0.7453729999999998,
+    "s_lig": -0.7437802024800001,
+    "n_d": 24,
+    "n_l": 24
+   },
+   "2026-11-01": {
+    "hours": 24,
+    "p_dydx": 2.8669990000000007,
+    "s_dydx": 2.86324705254,
+    "p_lig": -0.39022199999999996,
+    "s_lig": -0.38869853735999993,
+    "n_d": 24,
+    "n_l": 23
+   },
+   "2026-11-02": {
+    "hours": 24,
+    "p_dydx": 1.68391,
+    "s_dydx": 1.68911933022,
+    "p_lig": -0.29161299999999996,
+    "s_lig": -0.29134133279999996,
+    "n_d": 24,
+    "n_l": 24
+   },
+   "2026-11-03": {
+    "hours": 21,
+    "p_dydx": 1.946289,
+    "s_dydx": 1.93281854304,
+    "p_lig": -0.1471,
+    "s_lig": -0.14684638752,
+    "n_d": 21,
+    "n_l": 21
+   },
+   "2026-11-05": {
+    "hours": 11,
+    "p_dydx": 1.891186,
+    "s_dydx": 1.8909669756599996,
+    "p_lig": -0.4675389999999999,
+    "s_lig": -0.46535577144,
+    "n_d": 11,
+    "n_l": 11
+   },
+   "2026-11-06": {
+    "hours": 21,
+    "p_dydx": 3.5430739999999994,
+    "s_dydx": 3.5360995214924995,
+    "p_lig": -1.569336,
+    "s_lig": -1.5626554139999993,
+    "n_d": 21,
+    "n_l": 21
+   },
+   "2026-11-07": {
+    "hours": 23,
+    "p_dydx": 3.2725559999999994,
+    "s_dydx": 3.2652432401400002,
+    "p_lig": -0.934813,
+    "s_lig": -0.9353336003999999,
+    "n_d": 23,
+    "n_l": 23
+   },
+   "2026-11-08": {
+    "hours": 23,
+    "p_dydx": 2.2512269999999996,
+    "s_dydx": 2.24390901078,
+    "p_lig": -0.30148199999999997,
+    "s_lig": -0.30095540604000004,
+    "n_d": 23,
+    "n_l": 23
+   },
+   "2026-11-09": {
+    "hours": 17,
+    "p_dydx": 0.509981,
+    "s_dydx": 0.511331593725,
+    "p_lig": -0.337162,
+    "s_lig": -0.33842864016000007,
+    "n_d": 17,
+    "n_l": 17
+   }
+  },
+  "totals": {
+   "p_dydx": 30.390034999999997,
+   "s_dydx": 30.323638561177496,
+   "p_lig": -8.348246,
+   "s_lig": -8.341880520359998,
+   "n_d": 256,
+   "n_l": 255
+  },
+  "runs": [
+   {
+    "run": 1,
+    "start": "2026-10-27 15:36",
+    "awake_h": 0.17,
+    "in_market_h": 0.08,
+    "fills": 6,
+    "fees_usd": 0.372,
+    "vol_dydx_usd": 743.1,
+    "hl_minus_dydx_vwap_bps": 2.3,
+    "legging_ledger_usd": 0.957,
+    "fees_plus_legging_per_1000": 1.79,
+    "mark_pnl_minus_funding_first_ledger": null
+   },
+   {
+    "run": 2,
+    "start": "2026-10-27 15:51",
+    "awake_h": 5.51,
+    "in_market_h": 5.42,
+    "fills": 10,
+    "fees_usd": 0.499,
+    "vol_dydx_usd": 997.4,
+    "hl_minus_dydx_vwap_bps": 14.4,
+    "legging_ledger_usd": 2.898,
+    "fees_plus_legging_per_1000": 3.41,
+    "mark_pnl_minus_funding_first_ledger": -4.49
+   },
+   {
+    "run": 3,
+    "start": "2026-10-27 21:27",
+    "awake_h": 38.78,
+    "in_market_h": 38.69,
+    "fills": 10,
+    "fees_usd": 0.498,
+    "vol_dydx_usd": 996.9,
+    "hl_minus_dydx_vwap_bps": 1.8,
+    "legging_ledger_usd": 0.914,
+    "fees_plus_legging_per_1000": 1.42,
+    "mark_pnl_minus_funding_first_ledger": -0.37
+   },
+   {
+    "run": 4,
+    "start": "2026-10-29 13:02",
+    "awake_h": 21.85,
+    "in_market_h": 21.74,
+    "fills": 8,
+    "fees_usd": 0.494,
+    "vol_dydx_usd": 988.0,
+    "hl_minus_dydx_vwap_bps": 36.1,
+    "legging_ledger_usd": 3.651,
+    "fees_plus_legging_per_1000": 4.2,
+    "mark_pnl_minus_funding_first_ledger": -4.17
+   },
+   {
+    "run": 5,
+    "start": "2026-10-30 15:25",
+    "awake_h": 128.75,
+    "in_market_h": 128.61,
+    "fills": 8,
+    "fees_usd": 0.495,
+    "vol_dydx_usd": 990.9,
+    "hl_minus_dydx_vwap_bps": 16.5,
+    "legging_ledger_usd": 4.654,
+    "fees_plus_legging_per_1000": 5.2,
+    "mark_pnl_minus_funding_first_ledger": -4.17
+   },
+   {
+    "run": 6,
+    "start": "2026-11-06 15:55",
+    "awake_h": 5.84,
+    "in_market_h": 5.68,
+    "fills": 10,
+    "fees_usd": 0.5,
+    "vol_dydx_usd": 999.6,
+    "hl_minus_dydx_vwap_bps": 14.5,
+    "legging_ledger_usd": -0.538,
+    "fees_plus_legging_per_1000": -0.04,
+    "mark_pnl_minus_funding_first_ledger": -0.74
+   },
+   {
+    "run": 7,
+    "start": "2026-11-06 21:49",
+    "awake_h": 66.21,
+    "in_market_h": 64.83,
+    "fills": 10,
+    "fees_usd": 0.501,
+    "vol_dydx_usd": 1001.8,
+    "hl_minus_dydx_vwap_bps": 30.1,
+    "legging_ledger_usd": -8.603,
+    "fees_plus_legging_per_1000": -8.09,
+    "mark_pnl_minus_funding_first_ledger": -2.3
+   },
+   {
+    "run": 8,
+    "start": "2026-11-09 17:59",
+    "awake_h": 0.92,
+    "in_market_h": 0.76,
+    "fills": 10,
+    "fees_usd": 0.503,
+    "vol_dydx_usd": 1005.3,
+    "hl_minus_dydx_vwap_bps": 22.0,
+    "legging_ledger_usd": -9.889,
+    "fees_plus_legging_per_1000": -9.34,
+    "mark_pnl_minus_funding_first_ledger": 9.92
+   }
+  ],
+  "wall_hours": 309,
+  "booked_hours": 256,
+  "missed_hours": 53,
+  "settled_net_missed_hours_usd": 0.99,
+  "settled_net_continuous_1p68_usd": 23.13,
+  "first_hour": "2026-10-27 22:00",
+  "last_hour": "2026-11-09 18:00",
+  "n_entries_run3_on": 6
+ },
+ "cost_stack": {
+  "opportunity": [
+   4.88,
+   5.59
+  ],
+  "opportunity_mid": 5.23,
+  "transfers": 3.0,
+  "hosts": {
+   "linux_1gb": [
+    5,
+    7
+   ],
+   "linux_2gb": [
+    10,
+    12
+   ],
+   "windows_2gb": [
+    22,
+    22
+   ],
+   "windows_4gb": [
+    44,
+    44
+   ]
+  },
+  "host_base": 11.0,
+  "impact_per_month": [
+   0.0,
+   22.2
+  ],
+  "fixed_running_base_linux2gb": 19.23
+ },
+ "blend": {
+  "weights": {
+   "backtest": 0.308,
+   "forward": 0.692
+  }
+ },
+ "pooled": {
+  "per_month": 34.56,
+  "ci": [
+   17.6,
+   51.6
+  ],
+  "days_total": 337.2,
+  "forward_share_of_days": 0.039
+ },
+ "breakeven": {
+  "impact0": {
+   "gross_carry_needed_per_month": 23.1,
+   "per_day": 0.76,
+   "premium_apr_on_1000": 27.7
+  },
+  "impact_max": {
+   "gross_carry_needed_per_month": 45.3,
+   "per_day": 1.49,
+   "premium_apr_on_1000": 54.4
+  }
+ },
+ "headline": [
+  {
+   "name": "backtest OOS (walk-forward, tool costs)",
+   "gross_after_trade_costs": 34.3,
+   "ci": [
+    11.7,
+    58.3
+   ],
+   "net_impact0": 15.1,
+   "net_ci_impact0": [
+    -7.5,
+    39.1
+   ],
+   "net_impact_max": -7.1,
+   "net_ci_impact_max": [
+    -29.7,
+    16.9
+   ]
+  },
+  {
+   "name": "backtest OOS (walk-forward, paper RT cost)",
+   "gross_after_trade_costs": 35.2,
+   "ci": [
+    12.9,
+    59.7
+   ],
+   "net_impact0": 16.0,
+   "net_ci_impact0": [
+    -6.3,
+    40.4
+   ],
+   "net_impact_max": -6.2,
+   "net_ci_impact_max": [
+    -28.5,
+    18.2
+   ]
+  },
+  {
+   "name": "backtest OOS without top 3 trades",
+   "gross_after_trade_costs": 12.9,
+   "ci": [
+    -0.3,
+    28.4
+   ],
+   "net_impact0": -6.4,
+   "net_ci_impact0": [
+    -19.5,
+    9.2
+   ],
+   "net_impact_max": -28.6,
+   "net_ci_impact_max": [
+    -41.7,
+    -13.0
+   ]
+  },
+  {
+   "name": "forward OOS (settled funding, rule freq)",
+   "gross_after_trade_costs": 51.7,
+   "ci": [
+    35.6,
+    66.8
+   ],
+   "net_impact0": 32.4,
+   "net_ci_impact0": [
+    16.4,
+    47.6
+   ],
+   "net_impact_max": 10.2,
+   "net_ci_impact_max": [
+    -5.8,
+    25.4
+   ]
+  },
+  {
+   "name": "naive blend (inverse-variance; lets 13 days dominate)",
+   "gross_after_trade_costs": 46.6,
+   "ci": [
+    33.6,
+    59.6
+   ],
+   "net_impact0": 27.4,
+   "net_ci_impact0": [
+    14.4,
+    40.4
+   ],
+   "net_impact_max": 5.2,
+   "net_ci_impact_max": [
+    -7.8,
+    18.1
+   ]
+  },
+  {
+   "name": "blended: time-pooled OOS (WF windows + forward)",
+   "gross_after_trade_costs": 34.6,
+   "ci": [
+    17.6,
+    51.6
+   ],
+   "net_impact0": 15.3,
+   "net_ci_impact0": [
+    -1.6,
+    32.4
+   ],
+   "net_impact_max": -6.9,
+   "net_ci_impact_max": [
+    -23.9,
+    10.1
+   ]
+  }
+ ],
+ "host_alternatives_net_impact0": {
+  "linux_1gb": {
+   "backtest OOS (walk-forward, tool costs)": 20.1,
+   "backtest OOS (walk-forward, paper RT cost)": 21.0,
+   "backtest OOS without top 3 trades": -1.3,
+   "forward OOS (settled funding, rule freq)": 37.5,
+   "naive blend (inverse-variance; lets 13 days dominate)": 32.4,
+   "blended: time-pooled OOS (WF windows + forward)": 20.4
+  },
+  "linux_2gb": {
+   "backtest OOS (walk-forward, tool costs)": 15.1,
+   "backtest OOS (walk-forward, paper RT cost)": 16.0,
+   "backtest OOS without top 3 trades": -6.3,
+   "forward OOS (settled funding, rule freq)": 32.5,
+   "naive blend (inverse-variance; lets 13 days dominate)": 27.4,
+   "blended: time-pooled OOS (WF windows + forward)": 15.4
+  },
+  "windows_2gb": {
+   "backtest OOS (walk-forward, tool costs)": 4.1,
+   "backtest OOS (walk-forward, paper RT cost)": 5.0,
+   "backtest OOS without top 3 trades": -17.3,
+   "forward OOS (settled funding, rule freq)": 21.5,
+   "naive blend (inverse-variance; lets 13 days dominate)": 16.4,
+   "blended: time-pooled OOS (WF windows + forward)": 4.4
+  },
+  "windows_4gb": {
+   "backtest OOS (walk-forward, tool costs)": -17.9,
+   "backtest OOS (walk-forward, paper RT cost)": -17.0,
+   "backtest OOS without top 3 trades": -39.3,
+   "forward OOS (settled funding, rule freq)": -0.5,
+   "naive blend (inverse-variance; lets 13 days dominate)": -5.6,
+   "blended: time-pooled OOS (WF windows + forward)": -17.6
+  }
+ }
+}
