@@ -635,7 +635,10 @@ HELP = """pair bot commands (python -m lbot.ctl --to dn-<mode> <command>):
                 (moving money BETWEEN the venues: `rebase -X` before sending, `rebase +X` once it arrived)
   tuning        loop 1 (cost self-tuning): knobs, bounds, samples, last changes
   revert-tuning put every tuned knob back to its config value
-The STOP file in the bot folder cancels every resting order on both venues and sends nothing else."""
+The STOP file in the bot folder cancels every resting order on both venues and sends nothing else.
+The FLATTEN file in the bot folder (it beats STOP) cancels everything, closes BOTH legs together, writes
+logs/flattened-<channel>.json once both are flat and exits 0; it never exits with a position open. A venue down: it keeps
+the pair hedged and alerts. Removed before flat: the bot stays paused (`resume`)."""
 
 
 async def handle(app: DnApp, line: str) -> str:

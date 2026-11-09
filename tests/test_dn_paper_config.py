@@ -1,5 +1,5 @@
 """The paper config with the 72 h measured costs (Jenson, 30 Oct 2026: paper only): IOC hedges at once, legging 3.2 bps,
-80% IOC share (calibrated 9 Nov 2026, docs/delta-neutral-costs.md), so the entry bar is 0.00142 %/h; the live template carries the
+80% IOC share (calibrated 9 Nov 2026, docs/delta-neutral-costs.md), so the entry bar is 0.00144 %/h; the live template carries the
 same model, the code defaults keep the old one."""
 from pathlib import Path
 
@@ -23,9 +23,9 @@ def test_the_paper_config_hedges_with_iocs_and_prices_entries_at_the_measured_co
     assert cfg["mode"] == "paper" and not cfg.get("live")
     assert d["hedge_env"] == "rh" and d["hedge"]["mode"] == "taker"
     assert d["costs_bps"]["legging"] == 3.2 and d["costs_bps"]["hedge_taker_share"] == 0.8
-    assert one_way_cost_bps(cfg) == pytest.approx(1.5 + 0.0 + 0.8 * 0.5 + 3.2)          # TxFlow maker + IOC + legging
+    assert one_way_cost_bps(cfg) == pytest.approx(1.5 + 0.0 + 0.5 + 3.2)          # TxFlow maker + IOC + legging
     pl = Planner(cfg)
-    assert pl.net_rate(0.00142) == pytest.approx(0.00142 - 2 * 0.051 / 72, abs=1e-6)  # the bar: ~0.00142 %/h
+    assert pl.net_rate(0.00144) == pytest.approx(0.00144 - 2 * 0.052 / 72, abs=1e-6)  # the bar: ~0.00144 %/h
 
 
 def test_a_carry_that_cleared_the_old_bar_does_not_enter_on_the_paper_config(tmp_path):

@@ -38,7 +38,7 @@
     "hl_taker": 36
    },
    "tx_maker_share": 0.0,
-   "span_h": 317.1,
+   "span_h": 317.6,
    "fill_vs_mid_bps": null
   },
   "txflow+lighter-hl/maker_first": {
@@ -234,7 +234,7 @@
    "group": "dydx+lighter/taker",
    "n_events": 10,
    "one_way_bps": -2.965,
-   "span_h": 315.0,
+   "span_h": 315.5,
    "segments": 8
   },
   "dn-paper-xmr-2x": {
@@ -244,5 +244,56 @@
    "span_h": 2.1,
    "segments": 2
   }
- }
+ },
+ "families": {
+  "dydx+lighter": {
+   "n_events": 10,
+   "volume_usd": 7478.95,
+   "one_way_bps": -2.965,
+   "one_way_bps_ci95": [
+    -42.758,
+    32.081
+   ],
+   "primary_fee_bps": 5.0,
+   "primary_fee_bps_ci95": [
+    5.0,
+    5.0
+   ],
+   "hedge_fee_bps": 0.0,
+   "hedge_fee_bps_ci95": [
+    0.0,
+    0.0
+   ],
+   "legging_bps": -7.965,
+   "legging_bps_ci95": [
+    -48.103,
+    27.357
+   ]
+  },
+  "txflow+lighter-rh": {
+   "n_events": 164,
+   "volume_usd": 19040.25,
+   "one_way_bps": 5.12,
+   "one_way_bps_ci95": [
+    4.133,
+    6.116
+   ],
+   "primary_fee_bps": 1.598,
+   "primary_fee_bps_ci95": [
+    1.5,
+    1.809
+   ],
+   "hedge_fee_bps": 0.0,
+   "hedge_fee_bps_ci95": [
+    0.0,
+    0.0
+   ],
+   "legging_bps": 3.522,
+   "legging_bps_ci95": [
+    2.592,
+    4.575
+   ]
+  }
+ },
+ "model_default_bps": 2.65
 }

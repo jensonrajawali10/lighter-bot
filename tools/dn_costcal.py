@@ -173,6 +173,21 @@ def main(argv=None) -> int:
                      f"{f('hedge_fee_bps')} | {f('legging_bps')} | "
                      f"{'-' if not delays else f'{statistics.median(delays):.1f} / {max(delays):.1f}'} | "
                      f"{'-' if d['tx_maker_share'] is None else f'{d['tx_maker_share']:.0%}'} |")
+    fam: dict[str, list[dict]] = {}
+    for g, rs in groups.items():
+        fam.setdefault(g.split("/")[0], []).extend(rs)
+    lines += ["", "Pooled over hedge modes (the cost floor in lbot/strategies/dn_config.COST_FLOOR_BPS is its lower bound):", "",
+              "| Family | Runs | Clusters (n) | Primary volume | One-way bps (95% CI) |", "|---|---|---|---|---|"]
+    result["families"] = {}
+    for fname, rs in sorted(fam.items()):
+        evs = [e for r in rs for e in r["events"]]
+        if not evs:
+            continue
+        d = describe(evs, a.boot, rng)
+        result["families"][fname] = d
+        ci = d["one_way_bps_ci95"]
+        lines.append(f"| {fname} | {len(rs)} | {d['n_events']} | ${d['volume_usd']:,.0f} | {d['one_way_bps']:.2f} "
+                     f"[{'-' if ci is None else f'{ci[0]:.2f}, {ci[1]:.2f}'}] |")
     per = ["", "| Run | Group | Clusters | One-way bps | Span h | Segments |", "|---|---|---|---|---|---|"]
     for r in runs:
         if not r["start"]:
@@ -185,9 +200,10 @@ def main(argv=None) -> int:
                    f"{'-' if c is None else f'{c:.2f}'} | {r['span_h']:.1f} | {r['segments']} |")
     try:
         from lbot.strategies import dn_config as dncfg
+        from lbot.strategies.delta_neutral import one_way_cost_bps
         cfg = dncfg.default_config()
-        result["model_default_bps"] = round(dncfg.one_way_cost_bps(cfg), 3)
-        lines += ["", f"Planner one-way cost with the CURRENT defaults: {result['model_default_bps']:.2f} bps."]
+        result["model_default_bps"] = round(one_way_cost_bps(cfg), 3)
+        lines += ["", f"Planner one-way cost with the code defaults: {result['model_default_bps']:.2f} bps."]
     except Exception as e:  # noqa: BLE001 - the tool must run without the package too
         lines += ["", f"(model default unavailable: {e!r})"]
     text = "\n".join(lines + per) + "\n"
