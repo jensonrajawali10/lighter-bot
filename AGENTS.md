@@ -35,7 +35,8 @@ Measured economics from `docs/economics.md` on `mainnet-ready` (not advice):
    2. Run `python tools/paper_runs.py restore` to put back `logs/` and the run configs from `paper-runs/` (snapshot of 10 Nov).
    3. Create `.env` yourself; it is never on GitHub.
    4. Rebuild the shortcuts with `tools/make_shortcuts.py`.
-3. Full steps: `MOVING.md`. History of past work: `docs/claude-notes/`.
+3. Full steps: `MOVING.md`. History of past work: `docs/claude-notes/`. Raw research data (order-flow recordings,
+   market-data caches; 3.2 GB) is attached to a GitHub Release: see `research/DATA.md`.
 
 ## The bots
 
