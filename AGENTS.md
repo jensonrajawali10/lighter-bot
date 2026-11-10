@@ -26,6 +26,17 @@ Measured economics from `docs/economics.md` on `mainnet-ready` (not advice):
 | Pair TxFlow + Lighter-RH (points) | −$8 to −$29 per $500 before points |
 | LIT spot market maker | dropped: failed its pre-registered test |
 
+## Moving to another laptop
+
+1. **On the old laptop:** create `STOP` in the repo folder and confirm every bot has exited. The XMR paper run uses
+   `master` until 16:00 SGT 12 Nov. Never run the same bot on two machines.
+2. **On the new laptop:**
+   1. Clone the repo and run the setup below.
+   2. Run `python tools/paper_runs.py restore` to put back `logs/` and the run configs from `paper-runs/` (snapshot of 10 Nov).
+   3. Create `.env` yourself; it is never on GitHub.
+   4. Rebuild the shortcuts with `tools/make_shortcuts.py`.
+3. Full steps: `MOVING.md`. History of past work: `docs/claude-notes/`.
+
 ## The bots
 
 | Bot | Run (paper) | Config template | Docs |
