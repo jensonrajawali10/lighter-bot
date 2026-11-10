@@ -44,6 +44,9 @@ CID_EPOCH_MS = 1_767_225_600_000        # 2026-01-01T00:00:00Z
 VG_PREFIXES = ("event:", "window:", "vol:")   # volatility-guard reasons (lbot/volguard.py)
 CID_RESERVE = 60_000_000                # cid units (= 60 s of clock) reserved on disk ahead of the last cid issued
 STALL_THRESHOLD_S = 30.0                # a loop iteration this much later than expected is a stall (sleep, RAM)
+LOSS_UNTRUSTED_CAP_S = 60.0             # untrusted time tolerated inside one loss-confirm window, then halt on the last trusted equity
+REST_MARK_EVERY_S = 10.0                # a blind market's REST mark is re-read this often ...
+REST_MARK_MAX_AGE_S = 60.0              # ... and used while it is at most this old
 FLATTEN_RETRY_S = 3.0                   # a full flatten retries its reduce-only IOC this often (an unwind: 30 s)
 
 
@@ -133,7 +136,16 @@ class Engine:
         self._errors = 0
         tick_s = cfg["tick_ms"] / 1000.0
         self.stall = SuspendDetector(expected_s=tick_s, threshold_s=STALL_THRESHOLD_S)
-        self._loss_seen: float | None = None            # the daily loss has been past the limit since (loss_confirm_s)
+        self._loss_active = False                       # equity is past the daily-loss limit and the confirm timer runs
+        self._loss_trusted_s = 0.0                      # trusted time spent past the limit (the confirm timer)
+        self._loss_untrusted_s = 0.0                    # untrusted time inside this window (paused timer, capped)
+        self._loss_last_t: float | None = None
+        self._loss_last_eq: float | None = None         # the last trusted equity past the limit
+        self._blind_since: dict[str, float] = {}        # sym -> since when a held market has had no trusted book
+        self._blind_alert_at: dict[str, float] = {}
+        self._rest_marks: dict[str, tuple[float, float]] = {}      # sym -> (REST mark, when)
+        self._rest_poll_at: dict[str, float] = {}
+        self._mark_ov: dict[str, float] = {}            # REST marks standing in for blind books
         self._loss_alerted = False
         self._halt_key: str | None = None
         self._flatten_since: float | None = None
@@ -173,7 +185,7 @@ class Engine:
     # ------------------------------------------------------------------ RiskView
     def now(self) -> float: return self.clock()
     def fair(self, sym): return self._fair.get(sym)
-    def mark(self, sym): return self.feed.books[sym].mid
+    def mark(self, sym): return self._mark_ov.get(sym) or self.feed.books[sym].mid
     def pos_units(self, sym): return self.ex.pos_units(sym)
     def live_orders(self, sym=None): return self.ex.live_orders(sym)
     def equity(self): return self.ex.equity()
@@ -468,8 +480,10 @@ class Engine:
             return []
         bk = self.feed.books[sym]
         mid = bk.mid
-        if not bk.ready or mid is None or bk.crossed or self.feed.clock() - bk.updated > self.rp["book_stale_s"]:
-            return []
+        if not self._book_trusted(sym):
+            mid = self._mark_ov.get(sym)         # a blind book: price the exit off the REST mark, or not at all
+            if mid is None:
+                return []
         pos = self.pos_units(sym)
         inv = pos * mid
         cap = self.rp["max_inventory_usd"]
@@ -566,6 +580,7 @@ class Engine:
         self.ticks += 1
         if hasattr(self.ex, "advance"):
             self.ex.advance(now)
+        await self._watch_blind(now)
         self.risk.tick_day(self.risk_equity(now))
         self.risk.exchange_halt = getattr(self.ex, "fatal", None)
         for sym in self.specs:
@@ -586,6 +601,7 @@ class Engine:
             self._after_halt(h, now)
             return
         self._flatten_since = None
+        self._flatten_alert_at = 0.0
         urgent_ops: list[Op] = []
         routine_ops: list[Op] = []
         for sym in self.specs:
@@ -593,6 +609,7 @@ class Engine:
             urgent_ops += u
             routine_ops += r
             urgent_ops += self.plan_unwind(sym, now)
+            urgent_ops += self.plan_blind_flatten(sym, now)
         # uptime bookkeeping
         for sym, dec in self._dec.items():
             if not self._guards[sym]:
@@ -628,6 +645,75 @@ class Engine:
             self.last_status = now
             self.journal.write("status", halted=reason, **self.status_dict())
 
+    # ------------------------------------------------------------------ blind feed
+    def _book_trusted(self, sym: str) -> bool:
+        bk = self.feed.books[sym]
+        return bool(bk.ready and bk.mid is not None and not bk.crossed
+                    and self.feed.clock() - bk.updated <= self.rp["book_stale_s"])
+
+    def _held(self, sym: str) -> bool:
+        return abs(self.pos_units(sym)) >= 1e-12 or bool(self.live_orders(sym))
+
+    def blind_syms(self) -> list[str]:
+        """Held markets (position or resting orders) that have had no trusted book for > risk.blind_alert_s."""
+        now = self.clock()
+        lim = float(self.rp["blind_alert_s"])
+        return [s for s, t in self._blind_since.items() if now - t >= lim]
+
+    async def _watch_blind(self, now: float) -> None:
+        """Stage 1 (> blind_alert_s without a trusted book on a held market): crit alert `blind:<sym>`, unhealthy
+        heartbeat (loop_once). Stage 2: read a REST mark every REST_MARK_EVERY_S and use it for equity, the loss
+        check and the exit price. Stage 3 (> blind_flatten_s, testnet/live) is plan_blind_flatten."""
+        ov: dict[str, float] = {}
+        for sym in self.specs:
+            if self._book_trusted(sym) or not self._held(sym):
+                if self._blind_since.pop(sym, None) is not None:
+                    self.journal.write("blind_clear", sym=sym, engine=self.name)
+                    self._blind_alert_at.pop(sym, None)
+                continue
+            since = self._blind_since.setdefault(sym, now)
+            if now - since < float(self.rp["blind_alert_s"]):
+                continue
+            if now - self._blind_alert_at.get(sym, -1e9) >= 30.0:
+                self._blind_alert_at[sym] = now
+                pos = self.pos_units(sym)
+                self.journal.write("blind", sym=sym, seconds=round(now - since), pos=pos, engine=self.name)
+                self._alert("crit", f"blind:{sym}", f"BLIND on {sym}: no trusted order book for {now - since:.0f} s "
+                            f"with position {pos:+.6f} / {len(self.live_orders(sym))} order(s): loss halt and exits "
+                            "need a REST mark")
+            fetch = getattr(self.ex, "fetch_rest_mark", None)
+            if fetch is not None and now - self._rest_poll_at.get(sym, -1e9) >= REST_MARK_EVERY_S:
+                self._rest_poll_at[sym] = now
+                try:
+                    m = await asyncio.wait_for(fetch(sym), 3.0)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as e:  # noqa: BLE001
+                    m = None
+                    log.warning("[%s] REST mark for %s failed: %r", self.name, sym, e)
+                if m and m > 0:
+                    self._rest_marks[sym] = (float(m), now)
+            rm = self._rest_marks.get(sym)
+            if rm is not None and now - rm[1] <= REST_MARK_MAX_AGE_S:
+                ov[sym] = rm[0]
+        self._mark_ov = ov
+        self.ex.mark_override = ov
+
+    def plan_blind_flatten(self, sym: str, now: float) -> list[Op]:
+        """Stage 3: a held market blind for > risk.blind_flatten_s on testnet/live, with a fresh REST mark: close it
+        with a reduce-only IOC priced off that mark (plan_unwind's slippage limit applies)."""
+        t = self._blind_since.get(sym)
+        if t is None or self.mode == "paper" or now - t < float(self.rp["blind_flatten_s"]):
+            return []
+        if sym not in self._mark_ov or abs(self.pos_units(sym)) < self.specs[sym].min_base:
+            return []
+        ops = self.plan_unwind(sym, now, full=True)
+        if any(isinstance(o, Place) for o in ops):
+            self.journal.write("blind_flatten", sym=sym, mark=self._mark_ov[sym], engine=self.name)
+            self._alert("crit", f"blind-flatten:{sym}", f"BLIND {now - t:.0f} s on {sym}: flattening off the REST mark "
+                        f"{self._mark_ov[sym]}")
+        return ops
+
     # ------------------------------------------------------------------ trusted equity
     def trusted_equity(self, now: float | None = None) -> float | None:
         """Equity, or None while it cannot be trusted for a loss decision: a market with a position has no
@@ -640,28 +726,44 @@ class Engine:
         for sym in self.specs:
             if abs(self.pos_units(sym)) < 1e-12:
                 continue
-            bk = self.feed.books[sym]
-            if (not bk.ready or bk.mid is None or bk.crossed
-                    or self.feed.clock() - bk.updated > self.rp["book_stale_s"]):
-                return None
+            if not self._book_trusted(sym) and sym not in self._mark_ov:
+                return None                      # (a fresh REST mark stands in for a blind book)
         mm = getattr(self.ex, "marks_missing", None)
         if mm is not None and mm():
             return None
         return eq
 
     def risk_equity(self, now: float) -> float | None:
-        """What the daily-loss check sees: trusted equity, and once it is past the limit, nothing until the loss
-        has held for risk.loss_confirm_s on trusted marks (a real loss persists, a mark glitch does not). None
-        also stops the 00:00 UTC day roll from taking a start equity that is missing marks."""
-        eq = self.trusted_equity(now)
+        """What the daily-loss check sees. Trusted equity, and once it is past the limit, nothing until the loss has
+        held for risk.loss_confirm_s of TRUSTED time (a real loss persists, a mark glitch does not). Untrusted
+        ticks PAUSE that timer instead of clearing it (a flapping feed must not defeat the halt), but at most
+        LOSS_UNTRUSTED_CAP_S of untrusted time is tolerated inside one window: after that the loss halts on the last
+        trusted equity. None also stops the 00:00 UTC day roll from taking a start equity missing marks, and from
+        rolling while a loss-halt flatten is unfinished (the roll would clear the halt)."""
         rk = self.risk
-        if (eq is not None and rk.start_equity is not None and rk.day_key == rk.utc_day()
+        if rk.loss_halt and rk.day_key != rk.utc_day() and not self.is_flat():
+            return None
+        eq = self.trusted_equity(now)
+        dt = 0.0 if self._loss_last_t is None else max(0.0, now - self._loss_last_t)
+        self._loss_last_t = now
+        if eq is None:
+            if self._loss_active:
+                self._loss_untrusted_s += dt
+                if self._loss_untrusted_s >= LOSS_UNTRUSTED_CAP_S and self._loss_last_eq is not None:
+                    return self._loss_last_eq
+            return None
+        if (rk.start_equity is not None and rk.day_key == rk.utc_day()
                 and eq - rk.start_equity <= -float(rk.p["daily_loss_usd"])):
-            self._loss_seen = self._loss_seen if self._loss_seen is not None else now
-            if now - self._loss_seen < float(self.rp.get("loss_confirm_s", 0.0)):
+            if self._loss_active:
+                self._loss_trusted_s += dt
+            self._loss_active = True
+            self._loss_last_eq = eq
+            if self._loss_trusted_s < float(self.rp.get("loss_confirm_s", 0.0)):
                 return None
-        else:
-            self._loss_seen = None
+            return eq
+        self._loss_active = False
+        self._loss_trusted_s = self._loss_untrusted_s = 0.0
+        self._loss_last_eq = None
         return eq
 
     # ------------------------------------------------------------------ alerts, flatten, kill files
@@ -675,6 +777,8 @@ class Engine:
         """Alert when a halt starts (once per kind): daily loss is crit; FLATTEN / STOP / console kill and the
         other halts are warn."""
         rk = self.risk
+        if not rk.loss_halt:
+            self._loss_alerted = False           # the day rolled / the halt cleared: the next one alerts again
         if rk.loss_halt and not self._loss_alerted:
             self._loss_alerted = True
             self._alert("crit", "halt:daily-loss", f"DAILY-LOSS HALT: {rk.loss_halt}")
@@ -722,6 +826,7 @@ class Engine:
                             f"{len(self.live_orders())} order(s) resting. Still trying.")
             return
         self._flatten_since = None
+        self._flatten_alert_at = 0.0
         if reason == "FLATTEN file" and self.is_flat():
             self.flattened_positions = {s: self.pos_units(s) for s in self.specs}
             self.finished = "flattened"
@@ -785,7 +890,9 @@ class Engine:
                 self._alert("crit", "engine-fault", f"ENGINE FAULT, paused after {self._errors} failed ticks: {e!r}"[:300])
         try:
             h = self.risk.halted()
-            alerts.heartbeat(ok=(h is None and bool(self.ex.healthy())), note=f"{self.name} halted: {h[0]}" if h else "")
+            blind = self.blind_syms()
+            alerts.heartbeat(ok=(h is None and bool(self.ex.healthy()) and not blind),
+                             note=f"{self.name} halted: {h[0]}" if h else (f"{self.name} blind: {blind}" if blind else ""))
         except Exception:  # noqa: BLE001
             log.exception("[%s] heartbeat failed", self.name)
 

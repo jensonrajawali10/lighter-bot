@@ -50,3 +50,7 @@ dn:
   outage: {feed_silent_s: 20, book_stale_s: 30}     # live 27 Oct (5 min): both XMR books update at least every
                                                      # 1.2 s; the dYdX feed reconnects after 60 s of silence
   budget: {weekly_cost_usd: 10}
+
+# Live on Lighter needs Jenson's own eligibility decision (his reading of Lighter's terms) and the account's role:
+# account_allocation: mm (this market maker) | rh-pair-hedge (TxFlow pair hedging on Lighter-RH) | xmr-hedge (XMR pair)
+lighter: {eligibility_confirmed: false, eligibility_reference: "", account_allocation: ""}

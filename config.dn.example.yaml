@@ -36,3 +36,7 @@ dn:
   activity: {weekly_usd: 0} # genuine-activity floor: OFF until Jenson decides (design note section 3)
   outage: {flatten_after_min: 60}   # 0 = never flatten the reachable leg in an outage
   tuning: {enabled: false}          # loop 1 (cost self-tuning): on only after the paper A/B says it helps
+
+# Live on Lighter needs Jenson's own eligibility decision (his reading of Lighter's terms) and the account's role:
+# account_allocation: mm (this market maker) | rh-pair-hedge (TxFlow pair hedging on Lighter-RH) | xmr-hedge (XMR pair)
+lighter: {eligibility_confirmed: false, eligibility_reference: "", account_allocation: ""}

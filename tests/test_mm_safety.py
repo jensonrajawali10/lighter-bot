@@ -212,7 +212,7 @@ async def test_a_loss_must_hold_for_the_confirm_window(feed, cfg, clock):
     assert eng.risk.halted() is None
     eng.ex.capital += 20.0                                    # the glitch passes
     await settle(eng, clock, feed, 20)
-    assert eng.risk.halted() is None and eng._loss_seen is None
+    assert eng.risk.halted() is None and not eng._loss_active
     eng.ex.capital -= 20.0                                    # a real loss
     await settle(eng, clock, feed, 80)                        # 16 s: not yet
     assert eng.risk.halted() is None

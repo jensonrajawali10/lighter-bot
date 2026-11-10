@@ -173,6 +173,10 @@ def test_live_needs_every_key(tmp_path):
     with pytest.raises(EnvError, match="WRITTEN bot permission"):
         dncfg.check_pair_gate(cfg, "live", True)                 # flag without a reference
     cfg["txflow"]["permission_reference"] = "email from TxFlow support, 2026-11-01"
+    with pytest.raises(EnvError, match="lighter.eligibility_confirmed"):
+        dncfg.check_pair_gate(cfg, "live", True)                 # the Lighter-RH hedge needs Jenson's eligibility call
+    cfg["lighter"] = {"eligibility_confirmed": True, "eligibility_reference": "my reading, 2026-11-09",
+                      "account_allocation": "rh-pair-hedge"}
     dncfg.check_pair_gate(cfg, "live", True)                     # every key present
     with pytest.raises(EnvError):
         dncfg.check_pair_gate(cfg, "testnet", False)             # a real env is never a testnet run

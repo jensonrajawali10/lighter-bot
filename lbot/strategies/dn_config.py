@@ -490,12 +490,20 @@ def check_lighter_mainnet_hedge(cfg: dict) -> None:
     if cfg["dn"]["hedge_env"] != "mainnet":
         return
     lt = cfg.get("lighter") or {}
-    if lt.get("eligibility_confirmed") is not True or not str(lt.get("eligibility_reference", "")).strip():
+    if lt.get("eligibility_confirmed") is not True or not core.ref_ok(lt.get("eligibility_reference")):
         raise EnvError("a live Lighter-mainnet hedge needs `lighter.eligibility_confirmed: true` and "
                        "`lighter.eligibility_reference` (Jenson's own reading of the Lighter mainnet terms)")
     if lt.get("account_allocation") != "xmr-hedge":
         raise EnvError("a live Lighter-mainnet hedge needs `lighter.account_allocation: xmr-hedge`: one Lighter "
                        "mainnet account hosts only one lbot strategy, and Jenson records that this one is the XMR hedge's")
+
+
+def check_lighter_rh_pair_hedge(cfg: dict) -> None:
+    """A live TxFlow pair hedging on Lighter-RH needs the same recorded eligibility, with the account recorded as
+    the pair hedge's (not the market maker's)."""
+    if cfg["dn"]["hedge_env"] != "rh":
+        return
+    core.check_lighter_eligibility(cfg, "rh-pair-hedge")
 
 
 def _check_dydx_pair_gate(cfg: dict, mode: str, live_flag: bool) -> None:
@@ -523,7 +531,7 @@ def _check_dydx_pair_gate(cfg: dict, mode: str, live_flag: bool) -> None:
     if not live_flag:
         raise EnvError("live trading is OFF: start with the --live flag (key 2 of 2)")
     dy = cfg.get("dydx") or {}
-    if dy.get("eligibility_confirmed") is not True or not str(dy.get("eligibility_reference", "")).strip():
+    if dy.get("eligibility_confirmed") is not True or not core.ref_ok(dy.get("eligibility_reference")):
         raise EnvError("dYdX live needs `dydx.eligibility_confirmed: true` and `dydx.eligibility_reference`, set "
                        "by Jenson after reading dYdX's restricted-region clause")
     if not hedge_real_money(he) or hedge_venue(cfg) != "lighter":
@@ -552,11 +560,12 @@ def check_pair_gate(cfg: dict, mode: str, live_flag: bool) -> None:
             raise EnvError("the Hyperliquid hedge adapter is a paper/testnet fallback: it has open audit-4 findings "
                            "(H1 ghost resting orders, M1b unknown resting orders); live hedges go to Lighter-RH")
         tx = cfg.get("txflow") or {}
-        if tx.get("bot_permission_confirmed") is not True or not str(tx.get("permission_reference", "")).strip():
+        if tx.get("bot_permission_confirmed") is not True or not core.ref_ok(tx.get("permission_reference")):
             # also enforced by the core gate (TxFlow venue); repeated so this module never depends on it
             raise EnvError("TxFlow live trading needs TxFlow's WRITTEN bot permission (Terms 3.1(l)): set "
                            "txflow.bot_permission_confirmed: true and txflow.permission_reference")
         check_lighter_mainnet_hedge(cfg)
+        check_lighter_rh_pair_hedge(cfg)
 
 
 # HARD CEILINGS for testnet and live (paper is unaffected): code, not config. Raising one means editing this file.

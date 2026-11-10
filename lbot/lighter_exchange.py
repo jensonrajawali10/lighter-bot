@@ -94,6 +94,7 @@ class LighterExchange(Exchange):
         self.liq_price: dict[str, float] = {}
         self.rest_equity: float | None = None
         self.mark_max_age_s = 300.0                   # a last-trusted mid older than this no longer counts
+        self.mark_override: dict[str, float] = {}     # engine: REST marks for markets whose book feed is blind
         self._mark_cache: dict[str, tuple[float, float]] = {}      # sym -> (last trusted mid, when)
         self._resync_pending = True                   # unhealthy until orders/positions/equity were re-read
         self._resync_task: asyncio.Task | None = None
@@ -182,6 +183,8 @@ class LighterExchange(Exchange):
 
     def _mark(self, sym: str) -> float | None:
         """Live mid, else the last trusted mid if it is at most mark_max_age_s old, else None."""
+        if sym in self.mark_override:
+            return self.mark_override[sym]
         bk = self.feed.books.get(sym)
         m = bk.mid if bk is not None else None
         now = self.clock()
@@ -190,6 +193,17 @@ class LighterExchange(Exchange):
             return m
         c = self._mark_cache.get(sym)
         return c[0] if c is not None and now - c[1] <= self.mark_max_age_s else None
+
+    async def fetch_rest_mark(self, sym: str) -> float | None:
+        """Mid of the top of the REST order book: the mark to use while the book WebSocket is dead. One request of
+        budget. None when the book is empty or crossed."""
+        await self._budget()
+        d = await self.rest.get("/api/v1/orderBookOrders", {"market_id": self.specs[sym].market_id, "limit": 1})
+        bids, asks = d.get("bids") or [], d.get("asks") or []
+        if not bids or not asks:
+            return None
+        b, a = _f(bids[0].get("price")), _f(asks[0].get("price"))
+        return (a + b) / 2 if 0 < b < a else None
 
     def marks_missing(self) -> list[str]:
         """Markets with a position whose price move since the last REST poll cannot be adjusted for (no live or
@@ -621,6 +635,7 @@ class LighterExchange(Exchange):
         if acct:
             self._ingest_account(acct, force=force)
         act = await self._active_orders_rest()
+        read_ok = bool(acct)
         on_ex = {int(o.get("client_order_index", 0) or 0) or int(o.get("order_index", 0) or 0): o for o in act}
         now = self.clock()
         for cid, o in on_ex.items():                     # the venue's price/size wins for settled orders
@@ -655,7 +670,8 @@ class LighterExchange(Exchange):
                                          now, now, "open")
             if await limiter_free(self.limiter):
                 await self._send_chunk([self._approve(Cancel(sym, cid))], SubmitReport())
-        self._resync_pending = False
+        if force and read_ok:                  # only the forced resync path, and only after a real account read
+            self._resync_pending = False
 
     async def _resync_until_ok(self) -> None:
         """After a WebSocket (re)connect: REST re-read (orders, positions, equity) until it lands. The adapter
@@ -664,7 +680,11 @@ class LighterExchange(Exchange):
         while not self._stop and self._resync_pending:
             try:
                 await self.reconcile(force=True)
-                return
+                if not self._resync_pending:
+                    return
+                log.warning("resync after reconnect: the venue returned no account; retry in %.0fs", delay)
+                await asyncio.sleep(delay)
+                delay = min(delay * 2, 15.0)
             except asyncio.CancelledError:
                 raise
             except Exception as e:  # noqa: BLE001

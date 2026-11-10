@@ -41,3 +41,7 @@ limits:
 #   bot_permission_confirmed: false   # true only once the written permission exists
 #   permission_reference: ""          # who / date / subject of that email; required with the flag
 # and under limits: requests_per_min: 300, reserve: 30   (TxFlow allows 10 /exchange requests per second per IP)
+
+# Live on Lighter needs Jenson's own eligibility decision (his reading of Lighter's terms) and the account's role:
+# account_allocation: mm (this market maker) | rh-pair-hedge (TxFlow pair hedging on Lighter-RH) | xmr-hedge (XMR pair)
+lighter: {eligibility_confirmed: false, eligibility_reference: "", account_allocation: ""}

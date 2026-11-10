@@ -81,6 +81,9 @@ DEFAULTS: dict = {
         "soft_inv_frac": 0.5,         # skew / shrink starts here, adding side stops at 1.0
         "daily_loss_usd": 15.0,       # realised + unrealised since 00:00 UTC; halt + cancel (+ flatten)
         "loss_confirm_s": 20.0,       # the loss must hold this long, on trusted marks, before the halt fires
+        "blind_alert_s": 30.0,        # a market with a position/orders and no trusted book this long: crit alert, unhealthy
+                                      # heartbeat, REST mark for equity and the loss check
+        "blind_flatten_s": 300.0,     # ... this long (testnet/live): flatten it with a reduce-only IOC off the REST mark
         "flatten_on_loss_halt": True,
         "min_liq_distance_pct": 20.0,
         "book_stale_s": 5.0,
@@ -126,6 +129,9 @@ DEFAULTS: dict = {
     # TxFlow (env txflow / txflow_testnet). Its Terms (3.1(l)) forbid bots without written permission:
     # live mode refuses unless this is true AND permission_reference says where that permission is.
     "txflow": {"bot_permission_confirmed": False, "permission_reference": "", "agent_name": "lbot"},
+    # Lighter (mainnet-class envs rh / mainnet): live needs Jenson's own eligibility decision, recorded here, and the
+    # account's role: mm (market maker), rh-pair-hedge (TxFlow pair's Lighter-RH hedge), xmr-hedge (XMR pair's hedge)
+    "lighter": {"eligibility_confirmed": False, "eligibility_reference": "", "account_allocation": ""},
     "supervisor": {"quiet_s": 300, "restart_s": 30},
     # volatility guard (lbot/volguard.py; numbers chosen in docs/volatility.md): scheduled event blackouts,
     # hour-of-day windows, a 1-minute live filter, and pre-event advice for the pair bot
@@ -179,6 +185,8 @@ def validate(cfg: dict) -> None:
         raise ConfigError("risk.daily_loss_usd must be positive (the loss limit cannot be disabled)")
     if not 0 <= float(r["loss_confirm_s"]) <= 120:
         raise ConfigError("risk.loss_confirm_s must be in [0, 120] s")
+    if not 0 < float(r["blind_alert_s"]) <= float(r["blind_flatten_s"]):
+        raise ConfigError("risk.blind_alert_s must be > 0 and <= risk.blind_flatten_s")
     ex = cfg["exit"]
     if ex["flatten_on_exit"] is not None and not isinstance(ex["flatten_on_exit"], bool):
         raise ConfigError("exit.flatten_on_exit must be true, false or null (null = on for testnet/live)")
@@ -235,12 +243,26 @@ HARD_CEILINGS: dict[str, float] = {
 }
 
 
+# The loss-protection knobs: a testnet/live config may not loosen them past these (a daily-loss limit that waits
+# two minutes, or halts without closing the position, is not a limit). min_liq_distance_pct is a FLOOR.
+LOSS_PROTECTION_MAX: dict[str, float] = {"loss_confirm_s": 30.0, "book_stale_s": 10.0, "max_dev_bps": 100.0,
+                                          "blind_alert_s": 60.0, "blind_flatten_s": 900.0}
+MIN_LIQ_DISTANCE_FLOOR = 10.0
+
+
 def check_hard_ceilings(cfg: dict, mode: str) -> None:
-    """Refuse to start testnet/live with a risk limit above HARD_CEILINGS. Paper is never checked."""
+    """Refuse to start testnet/live with a risk limit above HARD_CEILINGS or a loss-protection knob loosened past
+    LOSS_PROTECTION_MAX. Paper is never checked."""
     if mode == "paper":
         return
     r = cfg["risk"]
     over = [f"risk.{k} {r[k]} > {cap:g}" for k, cap in HARD_CEILINGS.items() if float(r[k]) > cap + 1e-9]
+    over += [f"risk.{k} {r[k]} > {cap:g}" for k, cap in LOSS_PROTECTION_MAX.items() if float(r[k]) > cap + 1e-9]
+    if r.get("flatten_on_loss_halt") is not True:
+        over.append("risk.flatten_on_loss_halt must be true (a loss halt must close the position)")
+    floor = max(MIN_LIQ_DISTANCE_FLOOR, float(DEFAULTS["risk"]["min_liq_distance_pct"]))
+    if float(r["min_liq_distance_pct"]) < floor - 1e-9:
+        over.append(f"risk.min_liq_distance_pct {r['min_liq_distance_pct']} < {floor:g}")
     if over:
         raise EnvError(f"{mode} refuses to start: " + "; ".join(over) +
                        " (hard ceilings in lbot/config.py HARD_CEILINGS; paper is not limited)")
@@ -325,6 +347,24 @@ def load_creds(root: Path | None = None) -> Creds:
     return Creds(env, acct_i, kidx_i, pk)
 
 
+def ref_ok(v) -> bool:
+    """A reference field counts only when it is a real, non-blank string: str(None) is "None", which would open a
+    gate on a blank YAML value."""
+    return isinstance(v, str) and bool(v.strip())
+
+
+def check_lighter_eligibility(cfg: dict, allocation: str) -> None:
+    """Live on a Lighter mainnet-class env needs Jenson's OWN recorded reading of Lighter's terms (like TxFlow and
+    dYdX) and the account recorded as hosting exactly this strategy (`lighter.account_allocation`)."""
+    lt = cfg.get("lighter") or {}
+    if lt.get("eligibility_confirmed") is not True or not ref_ok(lt.get("eligibility_reference")):
+        raise EnvError("live Lighter trading needs `lighter.eligibility_confirmed: true` and a non-empty "
+                       "`lighter.eligibility_reference`: Jenson's own reading of Lighter's terms and restricted regions")
+    if lt.get("account_allocation") != allocation:
+        raise EnvError(f"live Lighter trading here needs `lighter.account_allocation: {allocation}`: one Lighter "
+                       "account hosts one lbot strategy, and Jenson records which")
+
+
 def check_live_gate(cfg: dict, mode: str, live_flag: bool) -> None:
     """The single choke point deciding whether real orders may EVER be built.
 
@@ -350,9 +390,11 @@ def check_live_gate(cfg: dict, mode: str, live_flag: bool) -> None:
             raise EnvError("live trading is OFF: start with the --live flag (key 2 of 2)")
         if ENVS[env].venue == "txflow":
             tx = cfg.get("txflow") or {}
-            if tx.get("bot_permission_confirmed") is not True or not str(tx.get("permission_reference", "")).strip():
+            if tx.get("bot_permission_confirmed") is not True or not ref_ok(tx.get("permission_reference")):
                 raise EnvError("TxFlow live trading needs TxFlow's WRITTEN bot permission (Terms 3.1(l)): set "
                                "txflow.bot_permission_confirmed: true and txflow.permission_reference")
+        else:
+            check_lighter_eligibility(cfg, "mm")
         return
     raise EnvError(f"unknown mode {mode!r}")
 

@@ -51,6 +51,7 @@ class PaperExchange(Exchange):
         self.mmr = mmr
         self.orders: dict[int, LiveOrder] = {}
         self.mark_max_age_s = 300.0                 # a last-trusted mark older than this no longer counts
+        self.mark_override: dict[str, float] = {}   # engine: REST marks for markets whose book feed is blind
         self._mark_cache: dict[str, tuple[float, float]] = {}      # sym -> (last trusted mid, when)
         self._pending_mod: dict[int, tuple[float, float, float]] = {}   # cid -> (price, size, at)
         self.book = PositionBook()
@@ -127,7 +128,9 @@ class PaperExchange(Exchange):
         now = self.clock()
         out: dict[str, float] = {}
         for s, b in self.feed.books.items():
-            if b.mid:
+            if s in self.mark_override:
+                out[s] = self.mark_override[s]
+            elif b.mid:
                 self._mark_cache[s] = (b.mid, now)
                 out[s] = b.mid
             else:

@@ -241,6 +241,8 @@ def test_hyperliquid_is_refused_for_live_and_rh_pairs_with_txflow(tmp_path):
     with pytest.raises(EnvError, match="paper/testnet fallback"):
         dncfg.check_pair_gate(cfg, "live", True)
     cfg["dn"]["hedge_env"] = "rh"
+    cfg["lighter"] = {"eligibility_confirmed": True, "eligibility_reference": "my reading, 2026-11-09",
+                      "account_allocation": "rh-pair-hedge"}
     dncfg.check_pair_gate(cfg, "live", True)                         # every key present: Lighter-RH passes
 
 

@@ -175,6 +175,9 @@ class FakeLighter:
                                   "positions": [{"market_id": self.specs[s].market_id, "position": str(abs(q)),
                                                  "sign": 1 if q >= 0 else -1, "liquidation_price": "0"}
                                                 for s, q in self.positions.items() if q]}]}
+        if path == "/api/v1/orderBookOrders":
+            bk = getattr(self, "rest_book", {}).get(self.by_id[params["market_id"]])
+            return {"bids": [{"price": str(bk[0])}], "asks": [{"price": str(bk[1])}]} if bk else {"bids": [], "asks": []}
         if path == "/api/v1/accountActiveOrders":
             return {"orders": [dict(o) for o in self.orders.values()]}
         raise AssertionError(path)
